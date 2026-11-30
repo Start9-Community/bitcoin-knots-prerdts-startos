@@ -1,5 +1,7 @@
 # Bitcoin Knots (pre-RDTS)
 
+> **Bitcoin Knots (pre-RDTS) is deprecated.** It stays on Knots 29.3 and will receive no newer Bitcoin releases. Switch to **Bitcoin Knots SHA256**, its successor, or to **Bitcoin Core**. Either keeps your synced chain.
+
 ## Documentation
 
 - [Start9 Bitcoin guides](https://docs.start9.com/bitcoin-guides/) — operating-a-Bitcoin-node guides curated for StartOS users (connecting wallets, dependent services, common workflows).
