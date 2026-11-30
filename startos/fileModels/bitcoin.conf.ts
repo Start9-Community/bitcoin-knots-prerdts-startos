@@ -63,6 +63,8 @@ export const shape = z.looseObject({
   rpccookiefile: z.literal(rpccookiefile).catch(rpccookiefile),
   // Peers enforced
   listen: z.literal(true).catch(true),
+  // On, Core announces the IP its peers see with the container's 58333 instead of the host's 8333.
+  discover: z.literal(false).catch(false),
   bind: z
     .union([z.array(z.string()).transform((a) => a.at(-1)!), z.string()])
     .catch(`0.0.0.0:${peerPortInternal}`),
@@ -1190,6 +1192,7 @@ function formToFile(
     // Enforced fields
     rpccookiefile,
     listen: true,
+    discover: false,
     bind: `0.0.0.0:${peerPortInternal}`,
     whitebind: `0.0.0.0:${peerPortLocal}`,
     deprecatedrpc: 'create_bdb',

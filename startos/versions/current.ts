@@ -52,18 +52,18 @@ const mempoolReset = {
 }
 
 export const current = VersionInfo.of({
-  version: '#knotsprerdts:29.3:38',
+  version: '#knotsprerdts:29.3:39',
   releaseNotes: {
     en_US:
-      'Switching from Bitcoin Core also removes the .onion forwarding it set up in Tor.',
+      'Bitcoin Knots (pre-RDTS) gets no newer Bitcoin releases: a Deprecated status check now says so and how to switch to Bitcoin Knots SHA256 or Bitcoin Core, both of which keep your synced chain. Bitcoin advertises a clearnet address to other nodes only when one is published on the Peer interface.',
     es_ES:
-      'Al cambiar desde Bitcoin Core también se elimina el reenvío .onion que configuró en Tor.',
+      'Bitcoin Knots (pre-RDTS) no recibirá versiones más recientes de Bitcoin: una nueva comprobación de estado Obsoleto lo indica y explica cómo cambiar a Bitcoin Knots SHA256 o a Bitcoin Core, que conservan su cadena sincronizada. Bitcoin anuncia una dirección clearnet a otros nodos solo cuando hay una publicada en la interfaz Peer.',
     de_DE:
-      'Beim Wechsel von Bitcoin Core wird auch die .onion-Weiterleitung entfernt, die es in Tor eingerichtet hat.',
+      'Bitcoin Knots (pre-RDTS) erhält keine neueren Bitcoin-Versionen: Eine neue Zustandsprüfung Veraltet weist darauf hin und erklärt den Wechsel zu Bitcoin Knots SHA256 oder Bitcoin Core, die beide Ihre synchronisierte Chain behalten. Bitcoin gibt anderen Knoten nur dann eine Clearnet-Adresse bekannt, wenn auf der Peer-Schnittstelle eine veröffentlicht ist.',
     pl_PL:
-      'Przejście z Bitcoin Core usuwa też przekierowanie .onion, które skonfigurował w Tor.',
+      'Bitcoin Knots (pre-RDTS) nie otrzyma nowszych wydań Bitcoina: nowa kontrola stanu Przestarzały informuje o tym i wyjaśnia, jak przełączyć się na Bitcoin Knots SHA256 lub Bitcoin Core, które zachowują zsynchronizowany łańcuch. Bitcoin ogłasza innym węzłom adres clearnet tylko wtedy, gdy jest on opublikowany w interfejsie Peer.',
     fr_FR:
-      "Le passage depuis Bitcoin Core supprime aussi la redirection .onion qu'il avait configurée dans Tor.",
+      "Bitcoin Knots (pre-RDTS) ne recevra plus de nouvelles versions de Bitcoin : un nouveau contrôle d'état Obsolète l'indique et explique comment passer à Bitcoin Knots SHA256 ou à Bitcoin Core, qui conservent votre chaîne synchronisée. Bitcoin n'annonce une adresse clearnet aux autres nœuds que lorsqu'une adresse est publiée sur l'interface Peer.",
   },
   migrations: {
     up: async ({ effects }) => {},

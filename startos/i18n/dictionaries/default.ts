@@ -448,6 +448,8 @@ const dict = {
   'Sends the entire balance of wallet ${wallet} on this node. A sent transaction cannot be reversed: check the address before you submit.': 3201,
   'Must be an amount greater than 0, with up to 8 decimal places.': 3202,
   'Must be greater than 0 and at most 1000 sat/vB, with up to 3 decimal places.': 3203,
+  Deprecated: 3300,
+  'Bitcoin Knots (pre-RDTS) stays on Knots 29.3 and will receive no newer Bitcoin releases. Switch to Bitcoin Knots SHA256, its successor, or to Bitcoin Core. Either keeps your synced chain.': 3301,
 } as const
 
 /**

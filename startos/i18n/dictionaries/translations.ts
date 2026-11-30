@@ -434,6 +434,8 @@ export default {
     3201: 'Envía todo el saldo de la cartera ${wallet} de este nodo. Una transacción enviada no se puede revertir: comprueba la dirección antes de enviarla.',
     3202: 'Debe ser un importe mayor que 0, con hasta 8 decimales.',
     3203: 'Debe ser mayor que 0 y como máximo 1000 sat/vB, con hasta 3 decimales.',
+    3300: 'Obsoleto',
+    3301: 'Bitcoin Knots (pre-RDTS) se queda en Knots 29.3 y no recibirá versiones más recientes de Bitcoin. Cambie a Bitcoin Knots SHA256, su sucesor, o a Bitcoin Core. Ambos conservan su cadena sincronizada.',
   } satisfies LangDict,
   de_DE: {
     // main.ts
@@ -868,6 +870,8 @@ export default {
     3201: 'Sendet das gesamte Guthaben der Wallet ${wallet} dieses Knotens. Eine gesendete Transaktion lässt sich nicht rückgängig machen: Prüfen Sie die Adresse, bevor Sie absenden.',
     3202: 'Muss ein Betrag größer als 0 sein, mit bis zu 8 Nachkommastellen.',
     3203: 'Muss größer als 0 und höchstens 1000 sat/vB sein, mit bis zu 3 Nachkommastellen.',
+    3300: 'Veraltet',
+    3301: 'Bitcoin Knots (pre-RDTS) bleibt bei Knots 29.3 und erhält keine neueren Bitcoin-Versionen. Wechseln Sie zu Bitcoin Knots SHA256, seinem Nachfolger, oder zu Bitcoin Core. Beide behalten Ihre synchronisierte Chain.',
   } satisfies LangDict,
   pl_PL: {
     // main.ts
@@ -1302,6 +1306,8 @@ export default {
     3201: 'Wysyła całe saldo portfela ${wallet} na tym węźle. Wysłanej transakcji nie można cofnąć: przed wysłaniem sprawdź adres.',
     3202: 'Musi to być kwota większa od 0, z maksymalnie 8 miejscami po przecinku.',
     3203: 'Musi być większa od 0 i nie większa niż 1000 sat/vB, z maksymalnie 3 miejscami po przecinku.',
+    3300: 'Przestarzały',
+    3301: 'Bitcoin Knots (pre-RDTS) pozostaje przy Knots 29.3 i nie otrzyma nowszych wydań Bitcoina. Przełącz się na Bitcoin Knots SHA256, jego następcę, lub na Bitcoin Core. Oba zachowują zsynchronizowany łańcuch.',
   } satisfies LangDict,
   fr_FR: {
     // main.ts
@@ -1736,5 +1742,7 @@ export default {
     3201: 'Envoie la totalité du solde du portefeuille ${wallet} de ce nœud. Une transaction envoyée est irréversible : vérifiez l’adresse avant de valider.',
     3202: 'Doit être un montant supérieur à 0, avec jusqu’à 8 décimales.',
     3203: 'Doit être supérieur à 0 et au plus 1000 sat/vB, avec jusqu’à 3 décimales.',
+    3300: 'Obsolète',
+    3301: 'Bitcoin Knots (pre-RDTS) reste sur Knots 29.3 et ne recevra plus de nouvelles versions de Bitcoin. Passez à Bitcoin Knots SHA256, son successeur, ou à Bitcoin Core. Les deux conservent votre chaîne synchronisée.',
   } satisfies LangDict,
 }

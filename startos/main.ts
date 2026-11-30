@@ -632,8 +632,24 @@ export const main = sdk.setupMain(async ({ effects }) => {
     requires: [],
   })
 
+  // Fails permanently: this flavor is frozen at the last Knots release before RDTS.
+  const withDeprecation = withClearnet.addHealthCheck('deprecated', {
+    ready: {
+      display: i18n('Deprecated'),
+      gracePeriod: 0,
+      trigger: sdk.trigger.onceTrigger,
+      fn: () => ({
+        result: 'failure' as const,
+        message: i18n(
+          'Bitcoin Knots (pre-RDTS) stays on Knots 29.3 and will receive no newer Bitcoin releases. Switch to Bitcoin Knots SHA256, its successor, or to Bitcoin Core. Either keeps your synced chain.',
+        ),
+      }),
+    },
+    requires: [],
+  })
+
   // RPC proxy (conditional, enabled when pruning)
-  return withClearnet.addDaemon('proxy', async () => {
+  return withDeprecation.addDaemon('proxy', async () => {
     if (!bitcoinConf.prune) return null
 
     const subcontainer = await sdk.SubContainer.eager(
