@@ -1192,6 +1192,14 @@ function formToFile(
   const dropI2p = keepsI2p && withoutI2p.length > 0
   const onlynetOut = dropI2p ? withoutI2p : [...selected, ...unlisted]
   const peers = nonEmptyPeers(connectpeer?.value?.peers)
+  const connect = connectpeer?.selection === 'connect' ? peers : undefined
+  // Hand-written addnode entries stay beside a Connect list the file already had.
+  const addnode =
+    connectpeer?.selection === 'addnode'
+      ? peers
+      : connect && raw?.connect !== undefined
+        ? nonEmptyPeers([raw.addnode ?? []].flat())
+        : undefined
 
   return {
     ...raw,
@@ -1296,13 +1304,8 @@ function formToFile(
     maxconnections: maxconnections ?? undefined,
     blocksonly: blocksonly ?? undefined,
     // An empty Connect list still disables automatic peer discovery.
-    connect:
-      connectpeer?.selection === 'connect'
-        ? peers.length
-          ? peers
-          : [noAutomaticPeers]
-        : undefined,
-    addnode: connectpeer?.selection === 'addnode' ? peers : undefined,
+    connect: connect && !connect.length ? [noAutomaticPeers] : connect,
+    addnode,
 
     // RPC
     rpcservertimeout: rpcservertimeout ?? undefined,

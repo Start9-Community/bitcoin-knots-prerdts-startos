@@ -112,7 +112,7 @@ Two timing details decide when a hand edit is corrected. The enforced keys are r
 
 Three values are coerced rather than enforced: a `prune` target between 1 and the 550 MiB floor is raised to the floor, a `maxconnections` below 40 is raised to 40, and `i2p` is dropped from `onlynet` while `i2psam` is absent, because bitcoind refuses to start restricted to a network it has no proxy for. That drop never empties `onlynet`: an empty list is no restriction at all, so where `i2p` is the only entry the `i2psam` address is restored instead, and a node confined to I2P is never handed clearnet. For the same reason `onlynet` is the one field whose invalid values are not repaired — an entry the package does not offer, `cjdns` or a typo, is written back untouched, and bitcoind refusing to start on it beats the package quietly deleting the restriction.
 
-**An empty Connect list disables automatic outbound connections.** File writes preserve that restriction as `connect=0`, including when the original file had a blank `connect=`. An empty Add Node list does not restrict automatic connections.
+**An empty Connect list disables automatic outbound connections.** File writes preserve that restriction as `connect=0`, including when the original file had a blank `connect=`. An empty Add Node list does not restrict automatic connections. Hand-written `addnode=` lines stay beside a Connect list the file already had, so `connect=0` with `addnode=` entries keeps those manual peers.
 
 ### i2pd.conf
 
