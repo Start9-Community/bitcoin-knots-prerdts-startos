@@ -54,6 +54,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   const peerMulti = sdk.MultiHost.of(effects, peerHostId)
   const peerMultiOrigin = await peerMulti.bindPort(peerPortInternal, {
     protocol: null,
+    transport: 'tcp',
     preferredExternalPort: peerPortExternal,
     addSsl: null,
     secure: { ssl: false },
@@ -83,6 +84,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   // the permissions and keeps arriving on `peer`'s plain `bind`.
   await sdk.MultiHost.of(effects, peerLocalHostId).bindPort(peerPortLocal, {
     protocol: null,
+    transport: 'tcp',
     preferredExternalPort: peerPortLocal,
     addSsl: null,
     secure: { ssl: false },
@@ -100,6 +102,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
         addSsl: null,
         secure: { ssl: false },
         protocol: null,
+        transport: 'tcp',
       })
     }
   }
