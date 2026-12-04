@@ -1,7 +1,7 @@
 {
   "name": "bitcoin-knots-prerdts-startos",
   "scripts": {
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts test/*.test.cjs"
   },
   "dependencies": {
     "@start9labs/start-sdk": "5.0.0",
