@@ -21,13 +21,33 @@ require.extensions['.ts'] = (module, filename) => {
 
 const { bitcoinConfFile } = require('../startos/fileModels/bitcoin.conf.ts')
 
+async function tempBitcoinConf(t, contents) {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  await writeFile(path, contents)
+  return { conf: bitcoinConfFile.withPath(path), path }
+}
+
+for (const [input, policy] of [
+  ['', null],
+  ['permitephemeral=\n', 'anchor,send,dust'],
+  ['permitephemeral=0\n', '0'],
+]) {
+  test(`preserves ephemeral policy for ${JSON.stringify(input)}`, async (t) => {
+    const { conf, path } = await tempBitcoinConf(t, input)
+    assert.equal((await conf.read().once()).permitephemeral ?? null, policy)
+
+    await conf.merge({}, { dbcache: 512 })
+
+    const text = await readFile(path, 'utf8')
+    assert.equal(text.match(/^permitephemeral=(.*)$/m)?.[1] ?? null, policy)
+  })
+}
+
 for (const setting of ['connect=', 'connect=0']) {
   test(`${setting} disables automatic peers across unrelated writes`, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
-    t.after(() => rm(dir, { recursive: true, force: true }))
-    const path = join(dir, 'bitcoin.conf')
-    const conf = bitcoinConfFile.withPath(path)
-    await writeFile(path, `${setting}\n`)
+    const { conf, path } = await tempBitcoinConf(t, `${setting}\n`)
 
     const { connectpeer } = await conf.read().once()
     assert.equal(connectpeer.selection, 'connect')
@@ -70,11 +90,7 @@ for (const [before, peerLines, selection] of [
   ['addnode=\n', [], 'addnode'],
 ]) {
   test(`merges peer config ${JSON.stringify(before)}`, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
-    t.after(() => rm(dir, { recursive: true, force: true }))
-    const path = join(dir, 'bitcoin.conf')
-    const conf = bitcoinConfFile.withPath(path)
-    await writeFile(path, `${before}blocknotify=\n`)
+    const { conf, path } = await tempBitcoinConf(t, `${before}blocknotify=\n`)
 
     assert.equal((await conf.read().once()).connectpeer.selection, selection)
     await conf.merge({}, { maxmempool: 256 })
@@ -89,11 +105,7 @@ for (const [before, peerLines, selection] of [
 }
 
 test('switching from Add Node to Connect drops the old Add Node list', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
-  const path = join(dir, 'bitcoin.conf')
-  const conf = bitcoinConfFile.withPath(path)
-  await writeFile(path, 'addnode=192.0.2.1:8333\n')
+  const { conf, path } = await tempBitcoinConf(t, 'addnode=192.0.2.1:8333\n')
 
   await conf.merge({}, {
     connectpeer: { selection: 'connect', value: { peers: ['192.0.2.2:8333'] } },
