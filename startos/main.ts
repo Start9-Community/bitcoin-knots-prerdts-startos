@@ -1,4 +1,4 @@
-import { healthFns, TOML } from '@start9labs/start-sdk'
+import { healthFns, TOML, utils } from '@start9labs/start-sdk'
 import { access, readFile, rename, rm, writeFile } from 'fs/promises'
 import { request } from 'node:https'
 import { socksHostId, socksPort } from 'tor-startos/startos/utils'
@@ -25,7 +25,11 @@ import {
 } from './utils'
 
 // JSON-RPC helper for i2pd's I2PControl API (uses self-signed cert)
-const i2pControlRpc = (method: string, params: Record<string, unknown>) =>
+const i2pControlRpc = (
+  signal: AbortSignal,
+  method: string,
+  params: Record<string, unknown>,
+) =>
   new Promise<any>((resolve, reject) => {
     const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
     const req = request(
@@ -38,9 +42,11 @@ const i2pControlRpc = (method: string, params: Record<string, unknown>) =>
           'Content-Length': Buffer.byteLength(body),
         },
         rejectUnauthorized: false,
+        signal,
       },
       (res) => {
         let data = ''
+        res.on('error', reject)
         res.on('data', (chunk: string) => (data += chunk))
         res.on('end', () => {
           try {
@@ -52,8 +58,7 @@ const i2pControlRpc = (method: string, params: Record<string, unknown>) =>
       },
     )
     req.on('error', reject)
-    req.write(body)
-    req.end()
+    req.end(body)
   })
 
 /**
@@ -110,19 +115,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   const { reindexBlockchain, reindexChainstate } = store
 
-  // Tor SOCKS over the bridge. The bridge address only changes when tor's
-  // binding does — with the 9050 fallback it stays constant across tor
-  // install/update/uninstall, so this .const() never restarts Bitcoin unless
-  // tor lands on a different port (then one healing restart). A dead bridge
-  // address is just connection-refused, so -onion is always safe to pass.
-  const torSocks = await sdk.host
-    .getBridgeAddress(effects, {
-      packageId: 'tor',
-      hostId: socksHostId,
-      internalPort: socksPort,
-      fallbackPort: socksPort,
-    })
-    .const()
+  const torSocksPort = await utils.Watchable.combine(
+    effects,
+    [
+      sdk.host.getBridgeAddress(effects, {
+        packageId: 'tor',
+        hostId: socksHostId,
+        internalPort: socksPort,
+        fallbackPort: socksPort,
+      }),
+    ],
+    ([address]) => new URL(`socks5://${address}`).port,
+  ).const()
+  // btc-rpc-proxy rejects hostnames in tor_proxy.
+  const torSocks = `${await sdk.getOsIp(effects)}:${torSocksPort}`
 
   // track Tor install/run state dynamically for the health check (no restart)
   let torInstalled = false
@@ -177,14 +183,18 @@ export const main = sdk.setupMain(async ({ effects }) => {
    * because a non-zero exit is the expected signal here, not an error.
    */
   const probe = async <T>(
+    signal: AbortSignal,
     ...cmd: string[]
   ): Promise<{ value: T } | { health: healthFns.HealthCheckResult }> => {
     try {
-      const res = await bitcoindSub.exec([
-        ...bitcoinCliArgs({ prune: !!bitcoinConf.prune }),
-        '-rpcconnect=127.0.0.1',
-        ...cmd,
-      ])
+      const res = await bitcoindSub.exec(
+        [
+          ...bitcoinCliArgs({ prune: !!bitcoinConf.prune }),
+          '-rpcconnect=127.0.0.1',
+          ...cmd,
+        ],
+        { abort: signal },
+      )
       if (
         res.exitCode !== 0 ||
         typeof res.stdout !== 'string' ||
@@ -305,8 +315,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
           starting: 5_000,
           failure: 5_000,
         }),
-        fn: async () => {
-          const res = await probe<GetBlockchainInfo>('getblockchaininfo')
+        fn: async (signal) => {
+          const res = await probe<GetBlockchainInfo>(
+            signal,
+            'getblockchaininfo',
+          )
           if ('health' in res) return res.health
 
           const info = res.value
@@ -338,7 +351,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
           // A tip list that cannot be read leaves `active` unset, which reads
           // as syncing — the safe direction for a progress meter.
-          const tipsRes = await probe<ChainTip[]>('getchaintips')
+          const tipsRes = await probe<ChainTip[]>(signal, 'getchaintips')
           const tips = 'value' in tipsRes ? tipsRes.value : []
           const active = tips.find((t) => t.status === 'active')
 
@@ -397,13 +410,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
           starting: 5_000,
           failure: 5_000,
         }),
-        fn: async () => {
+        fn: async (signal) => {
           // Keyed by bitcoind's own name for each index; only the enabled
           // ones are listed, so an empty object means none are.
-          const res =
-            await probe<
-              Record<string, { synced: boolean; best_block_height: number }>
-            >('getindexinfo')
+          const res = await probe<
+            Record<string, { synced: boolean; best_block_height: number }>
+          >(signal, 'getindexinfo')
           if ('health' in res) return res.health
 
           const entries = Object.entries(res.value)
@@ -425,7 +437,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
               message: i18n('All enabled indexes are up to date'),
             }
 
-          const tipRes = await probe<GetBlockchainInfo>('getblockchaininfo')
+          const tipRes = await probe<GetBlockchainInfo>(
+            signal,
+            'getblockchaininfo',
+          )
           if ('health' in tipRes) return tipRes.health
 
           const tip = tipRes.value.blocks
@@ -490,11 +505,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
           // states that will not resolve on their own now report `failure`
           // and say what is wrong.
           gracePeriod: 5 * 60 * 1000,
-          fn: async () => {
+          fn: async (signal) => {
             try {
               // i2pd never validates the I2PControl token (PurpleI2P/i2pd#2138)
               // and logs an error for `Token` as an unknown RouterInfo field.
-              const info = await i2pControlRpc('RouterInfo', {
+              const info = await i2pControlRpc(signal, 'RouterInfo', {
                 'i2p.router.net.status': null,
                 'i2p.router.netdb.knownpeers': null,
                 'i2p.router.netdb.activepeers': null,

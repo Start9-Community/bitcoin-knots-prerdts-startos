@@ -101,7 +101,8 @@ export const shape = z.looseObject({
   datacarriercost: iniNumber,
   acceptnonstddatacarrier: iniBoolean,
   dustrelayfee: iniNumber,
-  permitephemeral: iniString,
+  // Knots uses the first config-file value for repeated permitephemeral entries.
+  permitephemeral: iniStringArray.transform((values) => values?.[0]),
   permitbareanchor: iniBoolean,
   permitbaredatacarrier: iniBoolean,
   maxtxlegacysigops: iniNumber,
@@ -165,7 +166,7 @@ export const shape = z.looseObject({
 
   // Other
   softwareexpiry: iniNumber,
-  blocknotify: iniString,
+  blocknotify: iniString.transform((value) => value || undefined),
   blockreservedweight: iniNumber,
   prune: z
     .union([
@@ -799,7 +800,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
   connectpeer: Value.union({
     name: i18n('Connect Peer'),
     description: i18n(
-      '- Add Node: connect to these nodes in addition to the peers Bitcoin finds itself.\n- Connect: connect only to these nodes. Bitcoin makes no other outbound connections.',
+      '- Add Node: connect to these nodes in addition to the peers Bitcoin finds itself.\n- Connect: disable automatic outbound connections. Saving an existing Connect configuration keeps any hand-written addnode entries in bitcoin.conf.',
     ),
     default: 'addnode',
     variants: Variants.of({
@@ -810,10 +811,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
             List.text(
               {
                 name: i18n('Connect Nodes'),
-                minLength: 1,
-                description: i18n(
-                  'Add addresses of nodes for Bitcoin to EXCLUSIVELY connect to.',
-                ),
+                description: i18n('Node addresses. The list can be empty.'),
               },
               {
                 patterns: [
@@ -923,6 +921,14 @@ export const fullConfigSpec = sdk.InputSpec.of({
   }),
 })
 
+const noAutomaticPeers = '0'
+
+// Knots reads a blank permitephemeral as true, which enables every option.
+const allEphemeral = 'anchor,send,dust'
+
+const nonEmptyPeers = (peers?: (string | undefined)[]) =>
+  peers?.filter((peer): peer is string => !!peer) ?? []
+
 function fileToForm(
   input: z.infer<typeof shape>,
 ): T.DeepPartial<typeof fullConfigSpec._TYPE> {
@@ -998,6 +1004,8 @@ function fileToForm(
     rpcworkqueue,
   } = input
 
+  const peers = nonEmptyPeers(connect ?? addnode)
+
   return {
     raw: input ?? {},
 
@@ -1015,7 +1023,7 @@ function fileToForm(
     mempoolreplacement: mempoolreplacement ?? 'default',
     mempooltruc: mempooltruc ?? 'default',
     permitbareanchor,
-    permitephemeral,
+    permitephemeral: permitephemeral === '' ? allEphemeral : permitephemeral,
     minrelaytxfee,
     bytespersigop,
     bytespersigopstrict,
@@ -1086,8 +1094,8 @@ function fileToForm(
       value: {
         peers:
           connect !== undefined
-            ? [connect].flat().filter((x): x is string => x !== undefined)
-            : [addnode].flat().filter((x): x is string => x !== undefined),
+            ? peers.filter((peer) => peer !== noAutomaticPeers)
+            : peers,
       },
     },
     maxconnections,
@@ -1185,6 +1193,15 @@ function formToFile(
   const keepsI2p = !raw?.i2psam && selected.includes('i2p')
   const dropI2p = keepsI2p && withoutI2p.length > 0
   const onlynetOut = dropI2p ? withoutI2p : [...selected, ...unlisted]
+  const peers = nonEmptyPeers(connectpeer?.value?.peers)
+  const connect = connectpeer?.selection === 'connect' ? peers : undefined
+  // Hand-written addnode entries stay beside a Connect list the file already had.
+  const addnode =
+    connectpeer?.selection === 'addnode'
+      ? peers
+      : connect && raw?.connect !== undefined
+        ? nonEmptyPeers([raw.addnode ?? []].flat())
+        : undefined
 
   return {
     ...raw,
@@ -1254,7 +1271,7 @@ function formToFile(
         : blockfilters.blockfilterindex
           ? 'basic'
           : false,
-    blocknotify: blocknotify || undefined,
+    blocknotify: blocknotify ?? undefined,
     blockreservedweight: blockreservedweight ?? undefined,
     prune: prune ?? 0,
     dbcache: dbcache ?? undefined,
@@ -1288,14 +1305,9 @@ function formToFile(
     i2psam: keepsI2p && !dropI2p ? i2PSamAddress : raw?.i2psam,
     maxconnections: maxconnections ?? undefined,
     blocksonly: blocksonly ?? undefined,
-    connect:
-      connectpeer?.selection === 'connect'
-        ? (connectpeer.value?.peers?.filter((a) => !!a) as string[] | undefined)
-        : undefined,
-    addnode:
-      connectpeer?.selection === 'addnode'
-        ? (connectpeer.value?.peers?.filter((a) => !!a) as string[] | undefined)
-        : undefined,
+    // An empty Connect list still disables automatic peer discovery.
+    connect: connect && !connect.length ? [noAutomaticPeers] : connect,
+    addnode,
 
     // RPC
     rpcservertimeout: rpcservertimeout ?? undefined,

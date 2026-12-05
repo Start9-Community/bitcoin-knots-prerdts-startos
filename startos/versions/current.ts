@@ -52,18 +52,18 @@ const mempoolReset = {
 }
 
 export const current = VersionInfo.of({
-  version: '#knotsprerdts:29.3:39',
+  version: '#knotsprerdts:29.3:40',
   releaseNotes: {
     en_US:
-      'Bitcoin Knots (pre-RDTS) gets no newer Bitcoin releases: a Deprecated status check now says so and how to switch to Bitcoin Knots SHA256 or Bitcoin Core, both of which keep your synced chain. Bitcoin advertises a clearnet address to other nodes only when one is published on the Peer interface.',
+      'Rebuilt with StartOS SDK 5.0, which requires StartOS 0.4.3 or newer. Stopping Bitcoin no longer waits on a health check that is still running, and its peer and ZMQ ports are forwarded over TCP only.',
     es_ES:
-      'Bitcoin Knots (pre-RDTS) no recibirá versiones más recientes de Bitcoin: una nueva comprobación de estado Obsoleto lo indica y explica cómo cambiar a Bitcoin Knots SHA256 o a Bitcoin Core, que conservan su cadena sincronizada. Bitcoin anuncia una dirección clearnet a otros nodos solo cuando hay una publicada en la interfaz Peer.',
+      'Reconstruido con el SDK 5.0 de StartOS, que requiere StartOS 0.4.3 o posterior. Detener Bitcoin ya no espera a una comprobación de estado en curso, y sus puertos de pares y ZMQ se reenvían solo por TCP.',
     de_DE:
-      'Bitcoin Knots (pre-RDTS) erhält keine neueren Bitcoin-Versionen: Eine neue Zustandsprüfung Veraltet weist darauf hin und erklärt den Wechsel zu Bitcoin Knots SHA256 oder Bitcoin Core, die beide Ihre synchronisierte Chain behalten. Bitcoin gibt anderen Knoten nur dann eine Clearnet-Adresse bekannt, wenn auf der Peer-Schnittstelle eine veröffentlicht ist.',
+      'Mit StartOS SDK 5.0 neu gebaut, das StartOS 0.4.3 oder neuer erfordert. Das Stoppen von Bitcoin wartet nicht mehr auf eine laufende Zustandsprüfung, und seine Peer- und ZMQ-Ports werden nur noch über TCP weitergeleitet.',
     pl_PL:
-      'Bitcoin Knots (pre-RDTS) nie otrzyma nowszych wydań Bitcoina: nowa kontrola stanu Przestarzały informuje o tym i wyjaśnia, jak przełączyć się na Bitcoin Knots SHA256 lub Bitcoin Core, które zachowują zsynchronizowany łańcuch. Bitcoin ogłasza innym węzłom adres clearnet tylko wtedy, gdy jest on opublikowany w interfejsie Peer.',
+      'Przebudowano z użyciem StartOS SDK 5.0, który wymaga StartOS 0.4.3 lub nowszego. Zatrzymanie Bitcoina nie czeka już na trwającą kontrolę stanu, a jego porty peer i ZMQ są przekierowywane wyłącznie przez TCP.',
     fr_FR:
-      "Bitcoin Knots (pre-RDTS) ne recevra plus de nouvelles versions de Bitcoin : un nouveau contrôle d'état Obsolète l'indique et explique comment passer à Bitcoin Knots SHA256 ou à Bitcoin Core, qui conservent votre chaîne synchronisée. Bitcoin n'annonce une adresse clearnet aux autres nœuds que lorsqu'une adresse est publiée sur l'interface Peer.",
+      "Reconstruit avec le SDK 5.0 de StartOS, qui nécessite StartOS 0.4.3 ou une version ultérieure. L'arrêt de Bitcoin n'attend plus un contrôle d'état en cours, et ses ports pair et ZMQ ne sont plus redirigés qu'en TCP.",
   },
   migrations: {
     up: async ({ effects }) => {},
