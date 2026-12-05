@@ -101,7 +101,8 @@ export const shape = z.looseObject({
   datacarriercost: iniNumber,
   acceptnonstddatacarrier: iniBoolean,
   dustrelayfee: iniNumber,
-  permitephemeral: iniString,
+  // Knots uses the first config-file value for repeated permitephemeral entries.
+  permitephemeral: iniStringArray.transform((values) => values?.[0]),
   permitbareanchor: iniBoolean,
   permitbaredatacarrier: iniBoolean,
   maxtxlegacysigops: iniNumber,

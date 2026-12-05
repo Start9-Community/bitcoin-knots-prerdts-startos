@@ -116,6 +116,11 @@ test('switching from Add Node to Connect drops the old Add Node list', async (t)
 for (const [before, after] of [
   ['permitephemeral=\n', ['permitephemeral=anchor,send,dust']],
   ['permitephemeral=0\n', ['permitephemeral=0']],
+  ['permitephemeral=anchor\npermitephemeral=\n', ['permitephemeral=anchor']],
+  [
+    'permitephemeral=\npermitephemeral=0\n',
+    ['permitephemeral=anchor,send,dust'],
+  ],
   ['', []],
 ]) {
   test(`keeps the permitephemeral policy of ${JSON.stringify(before)}`, async (t) => {
