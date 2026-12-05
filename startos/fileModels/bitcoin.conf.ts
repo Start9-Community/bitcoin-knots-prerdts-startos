@@ -922,6 +922,9 @@ export const fullConfigSpec = sdk.InputSpec.of({
 
 const noAutomaticPeers = '0'
 
+// Knots reads a blank permitephemeral as true, which enables every option.
+const allEphemeral = 'anchor,send,dust'
+
 const nonEmptyPeers = (peers?: (string | undefined)[]) =>
   peers?.filter((peer): peer is string => !!peer) ?? []
 
@@ -1019,7 +1022,7 @@ function fileToForm(
     mempoolreplacement: mempoolreplacement ?? 'default',
     mempooltruc: mempooltruc ?? 'default',
     permitbareanchor,
-    permitephemeral: permitephemeral || undefined,
+    permitephemeral: permitephemeral === '' ? allEphemeral : permitephemeral,
     minrelaytxfee,
     bytespersigop,
     bytespersigopstrict,

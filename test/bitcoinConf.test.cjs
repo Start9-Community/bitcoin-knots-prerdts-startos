@@ -36,9 +36,12 @@ for (const setting of ['connect=', 'connect=0']) {
     await conf.merge({}, { dbcache: 512 })
     assert.match(await readFile(path, 'utf8'), /^connect=0$/m)
 
-    await conf.merge({}, {
-      connectpeer: { selection: 'addnode', value: { peers: [] } },
-    })
+    await conf.merge(
+      {},
+      {
+        connectpeer: { selection: 'addnode', value: { peers: [] } },
+      },
+    )
     assert.doesNotMatch(await readFile(path, 'utf8'), /^connect=/m)
   })
 }
@@ -95,11 +98,35 @@ test('switching from Add Node to Connect drops the old Add Node list', async (t)
   const conf = bitcoinConfFile.withPath(path)
   await writeFile(path, 'addnode=192.0.2.1:8333\n')
 
-  await conf.merge({}, {
-    connectpeer: { selection: 'connect', value: { peers: ['192.0.2.2:8333'] } },
-  })
+  await conf.merge(
+    {},
+    {
+      connectpeer: {
+        selection: 'connect',
+        value: { peers: ['192.0.2.2:8333'] },
+      },
+    },
+  )
   const text = await readFile(path, 'utf8')
   assert.deepEqual(text.match(/^(?:connect|addnode)=.*$/gm) ?? [], [
     'connect=192.0.2.2:8333',
   ])
 })
+
+for (const [before, after] of [
+  ['permitephemeral=\n', ['permitephemeral=anchor,send,dust']],
+  ['permitephemeral=0\n', ['permitephemeral=0']],
+  ['', []],
+]) {
+  test(`keeps the permitephemeral policy of ${JSON.stringify(before)}`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const path = join(dir, 'bitcoin.conf')
+    const conf = bitcoinConfFile.withPath(path)
+    await writeFile(path, before)
+
+    await conf.merge({}, { maxmempool: 256 })
+    const text = await readFile(path, 'utf8')
+    assert.deepEqual(text.match(/^permitephemeral=.*$/gm) ?? [], after)
+  })
+}
