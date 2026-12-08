@@ -59,7 +59,7 @@ export const removewallet = sdk.Action.withoutInput(
       { imageId: 'bitcoind' },
       sdk.Mounts.of()
         .mountVolume({
-          volumeId: 'main',
+          volume: sdk.volumes.main,
           subpath: null,
           mountpoint: rootDir,
           readonly: false,
