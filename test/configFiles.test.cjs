@@ -1,0 +1,387 @@
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const { test } = require('node:test')
+const ts = require('typescript')
+
+require.extensions['.ts'] = (module, filename) => {
+  module._compile(
+    ts.transpileModule(readFileSync(filename, 'utf8'), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+      fileName: filename,
+    }).outputText,
+    filename,
+  )
+}
+
+const {
+  bitcoinConfFile,
+  decodeLegacyBitcoinConf,
+  firstLegacyIncompatibleKey,
+} = require('../startos/fileModels/bitcoin.conf.ts')
+const {
+  i2pdConfFile,
+  readI2pControlPassword,
+} = require('../startos/fileModels/i2pd.conf.ts')
+
+test('legacy migration decodes a quoted value without regrouping peers', () => {
+  const old = [
+    'connect=192.0.2.1:8333',
+    'noconnect=1',
+    'blocknotify="echo result=ok"',
+    'connect=192.0.2.2:8333',
+    '',
+  ].join('\n')
+  const migrated = decodeLegacyBitcoinConf(old)
+  const form = bitcoinConfFile.validate(bitcoinConfFile.readData(migrated))
+  assert.equal(form.blocknotify, 'echo result=ok')
+  assert.equal(form.connectpeer.selection, 'connect')
+  assert.deepEqual(form.connectpeer.value.peers, ['192.0.2.2:8333'])
+})
+
+test('legacy migration leaves an already verbatim command intact', () => {
+  const text = 'blocknotify=echo status; echo done\n'
+  assert.equal(decodeLegacyBitcoinConf(text), text)
+})
+
+test('older Core can keep simple values but not verbatim-only commands', () => {
+  assert.equal(
+    firstLegacyIncompatibleKey('noconnect=1\nblocknotify=echo status\n'),
+    undefined,
+  )
+  for (const command of [
+    'echo result=ok',
+    'echo status; echo done',
+    '[ true ]',
+  ]) {
+    assert.equal(
+      firstLegacyIncompatibleKey(`blocknotify=${command}\n`),
+      'blocknotify',
+    )
+  }
+})
+
+test('Permit Ephemeral rejects values the writer cannot store', () => {
+  for (const value of ['0#comment', 'anchor\n']) {
+    assert.throws(() => bitcoinConfFile.validate({ permitephemeral: value }))
+  }
+})
+
+for (const setting of ['connect=', 'connect=0', 'noconnect=1', 'noconnect=']) {
+  test(`${setting} disables automatic peers across unrelated writes`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const path = join(dir, 'bitcoin.conf')
+    const conf = bitcoinConfFile.withPath(path)
+    await writeFile(path, `${setting}\n`)
+
+    const { connectpeer } = await conf.read().once()
+    assert.equal(connectpeer.selection, 'connect')
+    assert.deepEqual(connectpeer.value.peers, [])
+
+    await conf.merge({}, { dbcache: 512 })
+    const text = await readFile(path, 'utf8')
+    assert.match(text, /^noconnect=1$/m)
+    assert.doesNotMatch(text, /^connect=/m)
+    assert.equal((await conf.read().once()).connectpeer.selection, 'connect')
+
+    await conf.merge(
+      {},
+      {
+        connectpeer: { selection: 'addnode', value: { peers: [] } },
+      },
+    )
+    assert.doesNotMatch(await readFile(path, 'utf8'), /^(?:no)?connect=/m)
+  })
+}
+
+test('the first boolean is used and a blank value enables it', () => {
+  const parsed = bitcoinConfFile.validate(
+    bitcoinConfFile.readData('persistmempool=\npersistmempool=0\n'),
+  )
+  assert.equal(parsed.persistmempool, true)
+  assert.match(bitcoinConfFile.writeData(parsed), /^persistmempool=1$/m)
+})
+
+for (const settings of [
+  'noblocksonly=0\nblocksonly=0\nblocksonly=1\n',
+  'blocksonly=0\nnoblocksonly=1\nblocksonly=1\nblocksonly=0\n',
+]) {
+  test(`preserves Blocks Only on merge (${JSON.stringify(settings)})`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const path = join(dir, 'bitcoin.conf')
+    const conf = bitcoinConfFile.withPath(path)
+    await writeFile(path, settings)
+
+    assert.equal((await conf.read().once()).blocksonly, true)
+    await conf.merge({}, { dbcache: 512 })
+
+    const text = await readFile(path, 'utf8')
+    assert.deepEqual(text.match(/^(?:no)?blocksonly=.*$/gm), ['blocksonly=1'])
+  })
+}
+
+test('a final scalar negation survives an unrelated merge but not an edit', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  const conf = bitcoinConfFile.withPath(path)
+  await writeFile(
+    path,
+    'blocksonly=1\nnoblocksonly=1\nincludeconf=other.conf\n',
+  )
+  await writeFile(join(dir, 'other.conf'), 'blocksonly=1\n')
+
+  assert.equal((await conf.read().once()).blocksonly, false)
+  await conf.merge({}, { dbcache: 512 })
+  let text = await readFile(path, 'utf8')
+  assert.match(text, /^includeconf=other\.conf$/m)
+  assert.deepEqual(text.match(/^(?:no)?blocksonly=.*$/gm), ['noblocksonly=1'])
+
+  await conf.merge({}, { blocksonly: true })
+  text = await readFile(path, 'utf8')
+  assert.deepEqual(text.match(/^(?:no)?blocksonly=.*$/gm), ['blocksonly=1'])
+})
+
+test('enabling pruning writes an explicit transaction index override', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  const conf = bitcoinConfFile.withPath(path)
+  await writeFile(path, 'notxindex=1\nincludeconf=other.conf\n')
+  await writeFile(join(dir, 'other.conf'), 'txindex=1\n')
+
+  await conf.merge({}, { prune: 550 })
+
+  const text = await readFile(path, 'utf8')
+  assert.match(text, /^prune=550$/m)
+  assert.match(text, /^includeconf=other\.conf$/m)
+  assert.deepEqual(text.match(/^(?:no)?txindex=.*$/gm), ['txindex=0'])
+})
+
+test('Core’s enabled block filter modes survive a save', () => {
+  for (const [text, setting] of [
+    ['blockfilterindex=\n', '1'],
+    ['blockfilterindex=1\n', '1'],
+    ['blockfilterindex=1\nblockfilterindex=basic\n', '1'],
+    [
+      'blockfilterindex=0\nnoblockfilterindex=1\nblockfilterindex=basic\n',
+      'basic',
+    ],
+  ]) {
+    const parsed = bitcoinConfFile.validate(bitcoinConfFile.readData(text))
+    assert.equal(parsed.blockfilters.blockfilterindex, true)
+    const output = bitcoinConfFile.writeData(parsed)
+    assert.deepEqual(output.match(/^(?:no)?blockfilterindex=.*$/gm), [
+      `blockfilterindex=${setting}`,
+    ])
+  }
+})
+
+test('an unrelated merge keeps all-types block filtering with an include', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  const conf = bitcoinConfFile.withPath(path)
+  await writeFile(path, 'blockfilterindex=1\nincludeconf=filters.conf\n')
+  await writeFile(join(dir, 'filters.conf'), 'blockfilterindex=1\n')
+
+  await conf.merge({}, { dbcache: 512 })
+
+  const text = await readFile(path, 'utf8')
+  assert.match(text, /^includeconf=filters\.conf$/m)
+  assert.match(text, /^blockfilterindex=1$/m)
+})
+
+test('saving the Other Settings prefill preserves included settings', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  const conf = bitcoinConfFile.withPath(path)
+  await writeFile(path, 'includeconf=other.conf\n')
+  await writeFile(
+    join(dir, 'other.conf'),
+    'blockfilterindex=1\npeerblockfilters=1\ndisablewallet=1\n',
+  )
+
+  const prefill = await conf.read().once()
+  assert.equal(prefill.blockfilters.blockfilterindex, null)
+  assert.equal(prefill.wallet.enable, null)
+  await conf.merge(
+    {},
+    {
+      blockfilters: prefill.blockfilters,
+      wallet: prefill.wallet,
+      dbcache: 512,
+    },
+  )
+
+  const text = await readFile(path, 'utf8')
+  assert.match(text, /^includeconf=other\.conf$/m)
+  assert.doesNotMatch(text, /^(?:disablewallet|blockfilterindex)=/m)
+})
+
+test('blank text entries do not invalidate nonempty peer entries', () => {
+  for (const key of ['addnode', 'connect']) {
+    const input = `blocknotify=\n${key}=\n${key}=192.0.2.1:8333\n`
+    const parsed = bitcoinConfFile.validate(bitcoinConfFile.readData(input))
+    assert.deepEqual(parsed.connectpeer.value.peers, ['192.0.2.1:8333'])
+    const output = bitcoinConfFile.writeData(parsed)
+    assert.ok(output.includes(`${key}=192.0.2.1:8333\n`))
+    assert.doesNotMatch(output, /^(?:blocknotify|addnode|connect)=$/m)
+  }
+})
+
+for (const [before, peerLines, selection] of [
+  [
+    'connect=0\naddnode=192.0.2.1:8333\n',
+    ['addnode=192.0.2.1:8333', 'noconnect=1'],
+    'connect',
+  ],
+  [
+    'noconnect=1\naddnode=192.0.2.1:8333\n',
+    ['addnode=192.0.2.1:8333', 'noconnect=1'],
+    'connect',
+  ],
+  [
+    'connect=192.0.2.2:8333\nnoconnect=1\naddnode=192.0.2.1:8333\n',
+    ['addnode=192.0.2.1:8333', 'noconnect=1'],
+    'connect',
+  ],
+  ['connect=192.0.2.2:8333\nnoconnect=2\n', ['noconnect=1'], 'connect'],
+  [
+    'connect=192.0.2.2:8333\nnoconnect=1\nconnect=192.0.2.3:8333\n',
+    ['connect=192.0.2.3:8333'],
+    'connect',
+  ],
+  [
+    'noconnect=1\nconnect=192.0.2.3:8333\n',
+    ['connect=192.0.2.3:8333'],
+    'connect',
+  ],
+  [
+    'connect=192.0.2.2:8333\nnoconnect=0\n',
+    ['connect=192.0.2.2:8333', 'noconnect=0'],
+    'connect',
+  ],
+  ['noconnect=0\n', ['noconnect=0'], 'connect'],
+  ...['\u00a01', '\v', '\f'].map((value) => [
+    `connect=192.0.2.2:8333\nnoconnect=${value}\n`,
+    ['connect=192.0.2.2:8333', 'noconnect=0'],
+    'connect',
+  ]),
+  [
+    'connect=192.0.2.2:8333\naddnode=192.0.2.1:8333\n',
+    ['addnode=192.0.2.1:8333', 'connect=192.0.2.2:8333'],
+    'connect',
+  ],
+  ['connect=\nconnect=192.0.2.1:8333\n', ['connect=192.0.2.1:8333'], 'connect'],
+  ['addnode=\naddnode=192.0.2.1:8333\n', ['addnode=192.0.2.1:8333'], 'addnode'],
+  ['addnode=\n', [], 'addnode'],
+]) {
+  test(`merges peer config ${JSON.stringify(before)}`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const path = join(dir, 'bitcoin.conf')
+    const conf = bitcoinConfFile.withPath(path)
+    await writeFile(path, `${before}blocknotify=\n`)
+
+    assert.equal((await conf.read().once()).connectpeer.selection, selection)
+    await conf.merge({}, { maxmempool: 256 })
+
+    const text = await readFile(path, 'utf8')
+    assert.deepEqual(
+      (text.match(/^(?:connect|noconnect|addnode)=.*$/gm) ?? []).sort(),
+      peerLines,
+    )
+    assert.doesNotMatch(text, /^blocknotify=/m)
+    const merged = await conf.read().once()
+    assert.equal(merged.connectpeer.selection, selection)
+    assert.equal(merged.maxmempool, 256)
+  })
+}
+
+test('switching from Add Node to Connect drops the old Add Node list', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  const conf = bitcoinConfFile.withPath(path)
+  await writeFile(path, 'addnode=192.0.2.1:8333\n')
+
+  await conf.merge(
+    {},
+    {
+      connectpeer: {
+        selection: 'connect',
+        value: { peers: ['192.0.2.2:8333'] },
+      },
+    },
+  )
+  const text = await readFile(path, 'utf8')
+  assert.deepEqual(text.match(/^(?:connect|noconnect|addnode)=.*$/gm) ?? [], [
+    'connect=192.0.2.2:8333',
+  ])
+})
+
+for (const suffix of ['', 'noconnect=0\n']) {
+  test(`clearing Connect peers writes the rollback-safe flag (${JSON.stringify(suffix)})`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const path = join(dir, 'bitcoin.conf')
+    const conf = bitcoinConfFile.withPath(path)
+    await writeFile(path, `connect=192.0.2.1:8333\n${suffix}`)
+
+    await conf.merge(
+      {},
+      {
+        connectpeer: { selection: 'connect', value: { peers: [] } },
+      },
+    )
+    const text = await readFile(path, 'utf8')
+    assert.deepEqual(text.match(/^(?:no)?connect=.*$/gm), ['noconnect=1'])
+  })
+}
+
+test('I2PControl sees literal quotes written around a password containing =', () => {
+  const config = i2pdConfFile.validate({
+    i2pcontrol: { password: 'test=value' },
+  })
+  const text = i2pdConfFile.writeData(config)
+  assert.equal(readI2pControlPassword(text), '"test=value"')
+})
+
+test('I2PControl reads a hand-written password up to the comment', () => {
+  const text =
+    '[http]\npassword=not-this\n[i2pcontrol] # health probe\npassword = value=1  # comment\n'
+  assert.equal(readI2pControlPassword(text), 'value=1')
+  assert.equal(readI2pControlPassword('i2pcontrol.password=\n'), '')
+})
+
+for (const [before, after] of [
+  ['permitephemeral=\n', ['permitephemeral=anchor,send,dust']],
+  ['permitephemeral=0\n', ['permitephemeral=0']],
+  ['permitephemeral=anchor\npermitephemeral=\n', ['permitephemeral=anchor']],
+  [
+    'permitephemeral=\npermitephemeral=0\n',
+    ['permitephemeral=anchor,send,dust'],
+  ],
+  ['', []],
+]) {
+  test(`keeps the permitephemeral policy of ${JSON.stringify(before)}`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const path = join(dir, 'bitcoin.conf')
+    const conf = bitcoinConfFile.withPath(path)
+    await writeFile(path, before)
+
+    await conf.merge({}, { maxmempool: 256 })
+    const text = await readFile(path, 'utf8')
+    assert.deepEqual(text.match(/^permitephemeral=.*$/gm) ?? [], after)
+  })
+}

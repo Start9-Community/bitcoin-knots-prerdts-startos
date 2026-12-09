@@ -16,4 +16,4 @@ The pin is the `VERSION` build arg in `images.bitcoind.source.dockerBuild.buildA
 
 ## i2pd
 
-`images.i2pd.source.dockerTag`, `purplei2p/i2pd:release-<version>` on Docker Hub; releases at <https://github.com/PurpleI2P/i2pd/releases>. `startos/i2pdLogFilter.ts`'s drop list matches the pinned image's exact log wording: after a bump, check the new image's messages against it and fold reworded ones into the list and `test/i2pdLogFilter.test.ts`.
+`images.i2pd.source.dockerTag`, `purplei2p/i2pd:release-<version>` on Docker Hub; releases at <https://github.com/PurpleI2P/i2pd/releases>. `startos/i2pdLogFilter.ts`'s drop list matches the pinned image's exact log wording: after a bump, check the new image's messages against it and fold reworded ones into the list and `test/i2pdLogFilter.test.ts`. The filter and its test ship verbatim in `bitcoin-core-startos` and the other Knots package. Update all three together and keep each message while any of the packages still pins an image that emits it.

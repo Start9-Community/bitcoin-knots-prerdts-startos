@@ -73,7 +73,7 @@ export const signMessage = sdk.Action.withInput(
       { imageId: 'bitcoind' },
       sdk.Mounts.of()
         .mountVolume({
-          volumeId: 'main',
+          volume: sdk.volumes.main,
           subpath: null,
           mountpoint: rootDir,
           readonly: false,
