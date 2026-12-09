@@ -21,7 +21,7 @@ require.extensions['.ts'] = (module, filename) => {
 
 const { bitcoinConfFile } = require('../startos/fileModels/bitcoin.conf.ts')
 
-for (const setting of ['connect=', 'connect=0']) {
+for (const setting of ['connect=', 'connect=0', 'noconnect=1']) {
   test(`${setting} disables automatic peers across unrelated writes`, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
     t.after(() => rm(dir, { recursive: true, force: true }))
@@ -34,7 +34,10 @@ for (const setting of ['connect=', 'connect=0']) {
     assert.deepEqual(connectpeer.value.peers, [])
 
     await conf.merge({}, { dbcache: 512 })
-    assert.match(await readFile(path, 'utf8'), /^connect=0$/m)
+    const text = await readFile(path, 'utf8')
+    assert.match(text, /^noconnect=1$/m)
+    assert.doesNotMatch(text, /^connect=/m)
+    assert.equal((await conf.read().once()).connectpeer.selection, 'connect')
 
     await conf.merge(
       {},
@@ -42,7 +45,7 @@ for (const setting of ['connect=', 'connect=0']) {
         connectpeer: { selection: 'addnode', value: { peers: [] } },
       },
     )
-    assert.doesNotMatch(await readFile(path, 'utf8'), /^connect=/m)
+    assert.doesNotMatch(await readFile(path, 'utf8'), /^(?:no)?connect=/m)
   })
 }
 
@@ -60,12 +63,17 @@ test('blank text entries do not invalidate nonempty peer entries', () => {
 for (const [before, peerLines, selection] of [
   [
     'connect=0\naddnode=192.0.2.1:8333\n',
-    ['connect=0', 'addnode=192.0.2.1:8333'],
+    ['addnode=192.0.2.1:8333', 'noconnect=1'],
+    'connect',
+  ],
+  [
+    'noconnect=1\naddnode=192.0.2.1:8333\n',
+    ['addnode=192.0.2.1:8333', 'noconnect=1'],
     'connect',
   ],
   [
     'connect=192.0.2.2:8333\naddnode=192.0.2.1:8333\n',
-    ['connect=192.0.2.2:8333', 'addnode=192.0.2.1:8333'],
+    ['addnode=192.0.2.1:8333', 'connect=192.0.2.2:8333'],
     'connect',
   ],
   ['connect=\nconnect=192.0.2.1:8333\n', ['connect=192.0.2.1:8333'], 'connect'],
@@ -83,7 +91,10 @@ for (const [before, peerLines, selection] of [
     await conf.merge({}, { maxmempool: 256 })
 
     const text = await readFile(path, 'utf8')
-    assert.deepEqual(text.match(/^(?:connect|addnode)=.*$/gm) ?? [], peerLines)
+    assert.deepEqual(
+      (text.match(/^(?:connect|noconnect|addnode)=.*$/gm) ?? []).sort(),
+      peerLines,
+    )
     assert.doesNotMatch(text, /^blocknotify=/m)
     const merged = await conf.read().once()
     assert.equal(merged.connectpeer.selection, selection)
@@ -108,9 +119,27 @@ test('switching from Add Node to Connect drops the old Add Node list', async (t)
     },
   )
   const text = await readFile(path, 'utf8')
-  assert.deepEqual(text.match(/^(?:connect|addnode)=.*$/gm) ?? [], [
+  assert.deepEqual(text.match(/^(?:connect|noconnect|addnode)=.*$/gm) ?? [], [
     'connect=192.0.2.2:8333',
   ])
+})
+
+test('choosing an empty Connect list writes a flag older revisions can keep', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  const conf = bitcoinConfFile.withPath(path)
+  await writeFile(path, 'connect=192.0.2.1:8333\n')
+
+  await conf.merge(
+    {},
+    {
+      connectpeer: { selection: 'connect', value: { peers: [] } },
+    },
+  )
+  const text = await readFile(path, 'utf8')
+  assert.match(text, /^noconnect=1$/m)
+  assert.doesNotMatch(text, /^connect=/m)
 })
 
 for (const [before, after] of [
