@@ -1,9 +1,29 @@
-import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
+import {
+  FileHelper,
+  IMPOSSIBLE,
+  T,
+  VersionInfo,
+  z,
+} from '@start9labs/start-sdk'
 import { rm } from 'fs/promises'
 import { clearOnionTarget } from 'tor-startos/startos/utils/target'
-import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
+import { bitcoinConfFile, toBitcoinConf } from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import { peerHostId, peerPortInternal } from '../utils'
+
+const rewriteConf = async ({ effects }: { effects: T.Effects }) => {
+  // Earlier releases wrote bitcoin.conf with FileHelper.ini's quoting and escapes.
+  const conf = await FileHelper.ini(bitcoinConfFile.path, z.looseObject({}), {
+    bracketedArray: false,
+  })
+    .read()
+    .once()
+  if (conf)
+    await FileHelper.string(bitcoinConfFile.path).write(
+      effects,
+      toBitcoinConf(conf),
+    )
+}
 
 /**
  * Reset all mempool settings to undefined so the new flavor's upstream
@@ -51,72 +71,74 @@ const mempoolReset = {
   minrelaymaturity: undefined,
 }
 
+type Migration = { effects: T.Effects }
+
+const fromCore = {
+  up: async ({ effects }: Migration) => {
+    await bitcoinConfFile.merge(effects, mempoolReset)
+    await clearOnionTarget(sdk, effects, coreOnion)
+  },
+  down: async ({ effects }: Migration) => {
+    await bitcoinConfFile.merge(effects, mempoolReset)
+  },
+}
+
+const fromCore30 = {
+  ...fromCore,
+  up: async (options: Migration) => {
+    await fromCore.up(options)
+    await rm('/media/startos/volumes/main/indexes/coinstatsindex', {
+      recursive: true,
+      force: true,
+    }).catch(console.error)
+  },
+}
+
+const fromCore31 = {
+  ...fromCore,
+  up: async (options: Migration) => {
+    await fromCore30.up(options)
+    await rm('/media/startos/volumes/main/fee_estimates.dat', {
+      force: true,
+    }).catch(console.error)
+  },
+}
+
+const afterIniRewrite = (migration: typeof fromCore) => ({
+  ...migration,
+  up: async (options: Migration) => {
+    await rewriteConf(options)
+    await migration.up(options)
+  },
+})
+
 export const current = VersionInfo.of({
   version: '#knotsprerdts:29.3:40',
   releaseNotes: {
     en_US:
-      'Rebuilt with StartOS SDK 5.0, which requires StartOS 0.4.3 or newer. Stopping Bitcoin no longer waits on a health check that is still running, and its peer and ZMQ ports are forwarded over TCP only.',
+      'Rebuilt with StartOS SDK 5.0, which requires StartOS 0.4.3 or newer. Stopping Bitcoin no longer waits on a health check that is still running, and its peer and ZMQ ports are forwarded over TCP only. An empty Connect list in Peer Settings turns off automatic outbound connections. Block Notify commands that contain `=` or `;` or start with `[` now run as entered, and Block Notify can no longer contain `#`. The built-in I2P router now uses i2pd 3.0.',
     es_ES:
-      'Reconstruido con el SDK 5.0 de StartOS, que requiere StartOS 0.4.3 o posterior. Detener Bitcoin ya no espera a una comprobación de estado en curso, y sus puertos de pares y ZMQ se reenvían solo por TCP.',
+      'Reconstruido con el SDK 5.0 de StartOS, que requiere StartOS 0.4.3 o posterior. Detener Bitcoin ya no espera a una comprobación de estado en curso, y sus puertos de pares y ZMQ se reenvían solo por TCP. Una lista vacía en el modo Conectar de los ajustes de pares desactiva las conexiones salientes automáticas. Los comandos de Notificación de bloque que contienen `=` o `;` o empiezan por `[` ahora se ejecutan tal como se introducen, y Notificación de bloque ya no puede contener `#`. El enrutador I2P integrado ahora usa i2pd 3.0.',
     de_DE:
-      'Mit StartOS SDK 5.0 neu gebaut, das StartOS 0.4.3 oder neuer erfordert. Das Stoppen von Bitcoin wartet nicht mehr auf eine laufende Zustandsprüfung, und seine Peer- und ZMQ-Ports werden nur noch über TCP weitergeleitet.',
+      'Mit StartOS SDK 5.0 neu gebaut, das StartOS 0.4.3 oder neuer erfordert. Das Stoppen von Bitcoin wartet nicht mehr auf eine laufende Zustandsprüfung, und seine Peer- und ZMQ-Ports werden nur noch über TCP weitergeleitet. Eine leere Liste im Modus Verbinden deaktiviert automatische ausgehende Verbindungen. Blockbenachrichtigungs-Befehle, die `=` oder `;` enthalten oder mit `[` beginnen, werden jetzt genau wie eingegeben ausgeführt, und die Blockbenachrichtigung darf kein `#` mehr enthalten. Der integrierte I2P-Router verwendet jetzt i2pd 3.0.',
     pl_PL:
-      'Przebudowano z użyciem StartOS SDK 5.0, który wymaga StartOS 0.4.3 lub nowszego. Zatrzymanie Bitcoina nie czeka już na trwającą kontrolę stanu, a jego porty peer i ZMQ są przekierowywane wyłącznie przez TCP.',
+      'Przebudowano z użyciem StartOS SDK 5.0, który wymaga StartOS 0.4.3 lub nowszego. Zatrzymanie Bitcoina nie czeka już na trwającą kontrolę stanu, a jego porty peer i ZMQ są przekierowywane wyłącznie przez TCP. Pusta lista w trybie Połącz wyłącza automatyczne połączenia wychodzące. Polecenia Powiadomienia o bloku zawierające `=` lub `;` albo zaczynające się od `[` są teraz uruchamiane dokładnie tak, jak je wpisano, a Powiadomienie o bloku nie może już zawierać `#`. Wbudowany router I2P korzysta teraz z i2pd 3.0.',
     fr_FR:
-      "Reconstruit avec le SDK 5.0 de StartOS, qui nécessite StartOS 0.4.3 ou une version ultérieure. L'arrêt de Bitcoin n'attend plus un contrôle d'état en cours, et ses ports pair et ZMQ ne sont plus redirigés qu'en TCP.",
+      "Reconstruit avec le SDK 5.0 de StartOS, qui nécessite StartOS 0.4.3 ou une version ultérieure. L'arrêt de Bitcoin n'attend plus un contrôle d'état en cours, et ses ports pair et ZMQ ne sont plus redirigés qu'en TCP. Une liste vide en mode Connecter désactive les connexions sortantes automatiques. Les commandes de Notification de bloc qui contiennent `=` ou `;` ou commencent par `[` s’exécutent désormais telles que saisies, et la Notification de bloc ne peut plus contenir `#`. Le routeur I2P intégré utilise désormais i2pd 3.0.",
   },
   migrations: {
-    up: async ({ effects }) => {},
+    up: rewriteConf,
     down: IMPOSSIBLE,
     other: {
-      // Core ↔ #knotsprerdts, keyed by Core major series.
-      ['^28']: {
-        up: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-          await clearOnionTarget(sdk, effects, coreOnion)
-        },
-        down: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-        },
-      },
-      ['^29']: {
-        up: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-          await clearOnionTarget(sdk, effects, coreOnion)
-        },
-        down: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-        },
-      },
-      ['^30']: {
-        up: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-          await clearOnionTarget(sdk, effects, coreOnion)
-          await rm('/media/startos/volumes/main/indexes/coinstatsindex', {
-            recursive: true,
-            force: true,
-          }).catch(console.error)
-        },
-        down: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-        },
-      },
-      ['^31']: {
-        up: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-          await clearOnionTarget(sdk, effects, coreOnion)
-          await rm('/media/startos/volumes/main/fee_estimates.dat', {
-            force: true,
-          }).catch(console.error)
-          await rm('/media/startos/volumes/main/indexes/coinstatsindex', {
-            recursive: true,
-            force: true,
-          }).catch(console.error)
-        },
-        down: async ({ effects }) => {
-          await bitcoinConfFile.merge(effects, mempoolReset)
-        },
-      },
+      // Core ↔ #knotsprerdts, keyed by Core major series. Each line wrote bitcoin.conf with FileHelper.ini until the bound below.
+      ['^28.4:38']: fromCore,
+      ['^28 && <28.4:38']: afterIniRewrite(fromCore),
+      ['^29.4:25']: fromCore,
+      ['^29 && <29.4:25']: afterIniRewrite(fromCore),
+      ['^30.3:25']: fromCore30,
+      ['^30 && <30.3:25']: afterIniRewrite(fromCore30),
+      ['^31.1:27']: fromCore31,
+      ['^31 && <31.1:27']: afterIniRewrite(fromCore31),
       // Refused: Core 32 data on Knots 29.3 is a cross-major downgrade; the failed update rolls back to Core.
       ['^32']: {
         up: async () => {
@@ -127,7 +149,7 @@ export const current = VersionInfo.of({
       },
       // #knots through :7 ran Knots 29.3.knots20260210 or earlier; :8 is the first RDTS build.
       ['<=#knots:29.3:7']: {
-        up: async () => {},
+        up: rewriteConf,
       },
     },
   },

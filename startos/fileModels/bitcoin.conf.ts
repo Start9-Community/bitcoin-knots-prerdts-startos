@@ -1,6 +1,7 @@
 import { FileHelper, T, utils, z } from '@start9labs/start-sdk'
 import * as diskusage from 'diskusage'
 import { totalmem } from 'os'
+import { isDeepStrictEqual } from 'util'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
 import {
@@ -38,14 +39,50 @@ const iniNumber = z
   .optional()
   .catch(undefined)
 
+const coreConfigBoolean = (value: string) =>
+  value === '' || !!Number(/^[ \t\r\n\v\f]*([+-]?\d+)/.exec(value)?.[1])
+
 const iniBoolean = z
   .union([
-    z.string().transform((s) => !!Number(s)),
+    z.string().transform(coreConfigBoolean),
     z.number().transform((n) => !!n),
     z.boolean(),
   ])
   .optional()
   .catch(undefined)
+
+const coreScalarShape = {
+  persistmempool: iniBoolean,
+  mempoolfullrbf: iniBoolean,
+  datacarrier: iniBoolean,
+  permitbaremultisig: iniBoolean,
+  rejectparasites: iniBoolean,
+  rejecttokens: iniBoolean,
+  permitbarepubkey: iniBoolean,
+  acceptnonstddatacarrier: iniBoolean,
+  permitbareanchor: iniBoolean,
+  permitbaredatacarrier: iniBoolean,
+  acceptunknownwitness: iniBoolean,
+  v2transport: iniBoolean,
+  blocksonly: iniBoolean,
+  i2pacceptincoming: iniBoolean,
+  disablewallet: iniBoolean,
+  avoidpartialspends: iniBoolean,
+  coinstatsindex: iniBoolean,
+  txindex: iniBoolean,
+  peerbloomfilters: iniBoolean,
+  blockfilterindex: z
+    .union([
+      z.literal('basic'),
+      z.enum(['', '1', '0']).transform((value) => value !== '0'),
+      z.literal([0, 1]).transform(Boolean),
+      z.boolean(),
+    ])
+    .optional()
+    .catch(undefined),
+  peerblockfilters: iniBoolean,
+  natpmp: iniBoolean,
+}
 
 export const minPrune = 550
 export const minConnections = 40
@@ -80,15 +117,9 @@ export const shape = z.looseObject({
   deprecatedrpc: z.literal('create_bdb').catch('create_bdb'),
 
   // Mempool
-  persistmempool: iniBoolean,
   maxmempool: iniNumber,
   mempoolexpiry: iniNumber,
-  mempoolfullrbf: iniBoolean,
-  datacarrier: iniBoolean,
   datacarriersize: iniNumber,
-  permitbaremultisig: iniBoolean,
-  rejectparasites: iniBoolean,
-  rejecttokens: iniBoolean,
   minrelaytxfee: iniNumber,
   bytespersigop: iniNumber,
   bytespersigopstrict: iniNumber,
@@ -96,17 +127,12 @@ export const shape = z.looseObject({
   limitancestorsize: iniNumber,
   limitdescendantcount: iniNumber,
   limitdescendantsize: iniNumber,
-  permitbarepubkey: iniBoolean,
   maxscriptsize: iniNumber,
   datacarriercost: iniNumber,
-  acceptnonstddatacarrier: iniBoolean,
   dustrelayfee: iniNumber,
   // Knots uses the first config-file value for repeated permitephemeral entries.
   permitephemeral: iniStringArray.transform((values) => values?.[0]),
-  permitbareanchor: iniBoolean,
-  permitbaredatacarrier: iniBoolean,
   maxtxlegacysigops: iniNumber,
-  acceptunknownwitness: iniBoolean,
   minrelaycoinblocks: iniNumber,
   minrelaymaturity: iniNumber,
   mempoolreplacement: z
@@ -125,8 +151,8 @@ export const shape = z.looseObject({
   onlynet: iniStringArray,
   externalip: iniStringArray,
   whitelist: iniStringArray,
-  v2transport: iniBoolean,
   connect: iniStringArray,
+  noconnect: z.enum(['0', '1']).optional().catch(undefined),
   addnode: iniStringArray,
   maxconnections: z
     .union([
@@ -138,13 +164,9 @@ export const shape = z.looseObject({
     .transform((v) => (v < minConnections ? minConnections : v))
     .optional()
     .catch(undefined),
-  blocksonly: iniBoolean,
   i2psam: z.literal(i2PSamAddress).optional().catch(undefined),
-  i2pacceptincoming: iniBoolean,
 
   // Wallet
-  disablewallet: iniBoolean,
-  avoidpartialspends: iniBoolean,
   discardfee: iniNumber,
 
   // ZMQ
@@ -177,25 +199,10 @@ export const shape = z.looseObject({
     .pipe(z.number())
     .transform((v) => (v > 0 && v < minPrune ? minPrune : v))
     .catch(0),
-  coinstatsindex: iniBoolean,
-  txindex: iniBoolean,
-  peerbloomfilters: iniBoolean,
-  blockfilterindex: z
-    .union([
-      z.literal('basic'),
-      z.union([
-        z.string().transform((s) => !!Number(s)),
-        z.number().transform((n) => !!n),
-        z.boolean(),
-      ]),
-    ])
-    .optional()
-    .catch(undefined),
-  peerblockfilters: iniBoolean,
-  natpmp: iniBoolean,
   // Must-be-absent: this build logs "Ignoring unknown configuration value" for it on every start.
   consensusrules: z.undefined().optional().catch(undefined),
   maxuploadtarget: iniNumber,
+  ...coreScalarShape,
 })
 
 function stringifyPrimitives(a: unknown): any {
@@ -225,6 +232,11 @@ export const defaultDbcache = () =>
 
 export const defaultDbbatchsize = () =>
   Math.min(Math.max(Math.floor(totalmem() / 256), 16_777_216), 33_554_432)
+
+const confValuePattern = {
+  regex: '^[^#\\r\\n]*$',
+  description: i18n('Must be a single line and cannot contain #'),
+}
 
 export const fullConfigSpec = sdk.InputSpec.of({
   raw: Value.hidden(shape),
@@ -559,6 +571,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
     description: i18n(
       'A shell command Bitcoin runs inside its container each time the best block changes. %s in the command is replaced by the block hash.',
     ),
+    patterns: [confValuePattern],
   }),
   blockreservedweight: Value.number({
     name: i18n('Block Reserved Weight'),
@@ -822,6 +835,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
                       "Must be either a domain name, or an IPv4 or IPv6 address. Be sure to include the port number, but do not include protocol scheme (eg 'http://').",
                     ),
                   },
+                  confValuePattern,
                 ],
               },
             ),
@@ -849,6 +863,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
                       "Must be either a domain name, or an IPv4 or IPv6 address. Be sure to include the port number, but do not include protocol scheme (eg 'http://').",
                     ),
                   },
+                  confValuePattern,
                 ],
               },
             ),
@@ -921,22 +936,16 @@ export const fullConfigSpec = sdk.InputSpec.of({
   }),
 })
 
-const noConnect = '1'
 const connectZero = '0'
-
-type ConnectOptions = { connect?: unknown; noconnect?: unknown }
-
-const hasNoConnect = (options?: ConnectOptions) =>
-  options?.connect === undefined && options?.noconnect === noConnect
-
-const usesConnect = (options?: ConnectOptions) =>
-  options?.connect !== undefined || hasNoConnect(options)
 
 // Knots reads a blank permitephemeral as true, which enables every option.
 const allEphemeral = 'anchor,send,dust'
 
 const nonEmptyPeers = (peers?: (string | undefined)[]) =>
   peers?.filter((peer): peer is string => !!peer) ?? []
+
+const connectTargets = (peers?: (string | undefined)[]) =>
+  nonEmptyPeers(peers).filter((peer) => peer !== connectZero)
 
 function fileToForm(
   input: z.infer<typeof shape>,
@@ -1011,9 +1020,9 @@ function fileToForm(
     rpcworkqueue,
   } = input
 
-  const connectMode = usesConnect(input)
+  const connectMode = input.connect !== undefined
   const peers = connectMode
-    ? nonEmptyPeers(input.connect).filter((peer) => peer !== connectZero)
+    ? connectTargets(input.connect)
     : nonEmptyPeers(input.addnode)
 
   return {
@@ -1063,7 +1072,7 @@ function fileToForm(
     txindex,
     coinstatsindex,
     wallet: {
-      enable: !disablewallet,
+      enable: disablewallet === undefined ? null : !disablewallet,
       avoidpartialspends,
       discardfee,
     },
@@ -1081,7 +1090,9 @@ function fileToForm(
     dbcache: dbcache ?? null,
     dbbatchsize: dbbatchsize ?? null,
     blockfilters: {
-      blockfilterindex: blockfilterindex === 'basic',
+      // Omitted prefill selects the action's default.
+      blockfilterindex:
+        blockfilterindex === undefined ? null : !!blockfilterindex,
       peerblockfilters,
     },
     peerbloomfilters,
@@ -1199,12 +1210,15 @@ function formToFile(
   const onlynetOut = dropI2p ? withoutI2p : [...selected, ...unlisted]
   const peers = nonEmptyPeers(connectpeer?.value?.peers)
   const connect = connectpeer?.selection === 'connect' ? peers : undefined
+  const keepsDoubleNegative =
+    raw?.noconnect === '0' &&
+    isDeepStrictEqual(connect, connectTargets(raw.connect))
   // Hand-written addnode entries stay beside a Connect list the file already had.
   const addnode =
     connectpeer?.selection === 'addnode'
       ? peers
-      : connect && usesConnect(raw)
-        ? nonEmptyPeers(raw?.addnode)
+      : connect && raw?.connect !== undefined
+        ? nonEmptyPeers(raw.addnode)
         : undefined
 
   return {
@@ -1265,15 +1279,19 @@ function formToFile(
 
     // Other
     softwareexpiry,
-    txindex: prune ? false : (txindex ?? undefined),
+    // Pruning requires an explicit txindex=0, not an overridable negation.
+    ...(prune
+      ? { txindex: false, notxindex: undefined }
+      : { txindex: txindex ?? undefined }),
     coinstatsindex: coinstatsindex ?? undefined,
     peerbloomfilters: peerbloomfilters ?? undefined,
     peerblockfilters: blockfilters?.peerblockfilters ?? undefined,
+    // All-types mode skips validation of later index names.
     blockfilterindex:
       blockfilters?.blockfilterindex == null
         ? undefined
         : blockfilters.blockfilterindex
-          ? 'basic'
+          ? raw?.blockfilterindex || 'basic'
           : false,
     blocknotify: blocknotify ?? undefined,
     blockreservedweight: blockreservedweight ?? undefined,
@@ -1311,12 +1329,11 @@ function formToFile(
     blocksonly: blocksonly ?? undefined,
     connect: connect?.length ? connect : undefined,
     // Older package revisions cannot read connect=0.
-    noconnect:
-      connect && !connect.length
-        ? noConnect
-        : hasNoConnect(raw)
-          ? undefined
-          : raw?.noconnect,
+    noconnect: keepsDoubleNegative
+      ? '0'
+      : connect?.length === 0
+        ? '1'
+        : undefined,
     addnode,
 
     // RPC
@@ -1326,20 +1343,96 @@ function formToFile(
   }
 }
 
-export const bitcoinConfFile = FileHelper.ini(
+// Mirrors bitcoind's parser, which keeps quotes and backslashes as written.
+function fromBitcoinConf(text: string) {
+  // Core preserves vertical tabs and form feeds in config tokens.
+  const trim = (s: string) => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
+  const conf: Record<string, unknown> = {}
+  const sections: Record<string, Record<string, unknown>> = {}
+  const settings = new Map<string, (string | true)[]>()
+  let entries = conf
+  for (const line of text.split('\n')) {
+    const entry = trim(line.split('#')[0])
+    if (entry.startsWith('[') && entry.endsWith(']')) {
+      entries = sections[entry.slice(1, -1)] ??= {}
+      continue
+    }
+    const eq = entry.indexOf('=')
+    if (eq === -1) continue
+    const key = trim(entry.slice(0, eq))
+    const value = trim(entry.slice(eq + 1))
+    const name = key.startsWith('no') ? key.slice(2) : key
+    if (
+      entries === conf &&
+      (name === 'connect' || Object.hasOwn(coreScalarShape, name))
+    ) {
+      // Core treats double negation as the literal value "1".
+      const setting = name === key ? value : !coreConfigBoolean(value)
+      const values = settings.get(name) ?? []
+      if (setting === false) values.length = 0
+      else values.push(setting)
+      settings.set(name, values)
+      continue
+    }
+    entries[key] = Object.hasOwn(entries, key)
+      ? [entries[key], value].flat()
+      : value
+  }
+  for (const [name, section] of Object.entries(sections)) conf[name] ??= section
+
+  const connect = settings.get('connect')
+  settings.delete('connect')
+  for (const [name, values] of settings) {
+    // Core reads the first scalar value after the last negation.
+    conf[name] = values[0] ?? false
+    if (!values.length) conf[`no${name}`] = '1'
+  }
+  if (connect) {
+    conf.connect = connect.filter((peer) => typeof peer === 'string')
+    if (connect.includes(true)) conf.noconnect = '0'
+  }
+  return conf
+}
+
+export function toBitcoinConf(
+  conf: Record<string, unknown>,
+  section?: string,
+): string {
+  const isSection = (v: unknown): v is Record<string, unknown> =>
+    !!v && typeof v === 'object' && !Array.isArray(v)
+  let text = ''
+  for (const [key, value] of Object.entries(conf))
+    if (value !== undefined && !isSection(value))
+      for (const v of [value].flat().map(String))
+        // bitcoind reads a value only to the end of its line or its first #, so one holding either cannot be written.
+        if (!/[#\r\n]/.test(v)) text += `${key}=${v}\n`
+  if (section && text) text = `[${section}]\n${text}`
+  for (const [key, value] of Object.entries(conf))
+    if (isSection(value)) {
+      const child = toBitcoinConf(value, section ? `${section}.${key}` : key)
+      text += text && child ? `\n${child}` : child
+    }
+  return text
+}
+
+export const bitcoinConfFile = FileHelper.string(
   {
     base: sdk.volumes.main,
     subpath: '/bitcoin.conf',
   },
   fullConfigSpec.partialValidator,
-  { bracketedArray: false },
   {
-    onRead: (a) => {
-      const base = shape.parse(a)
-      return fileToForm(base)
-    },
-    onWrite: (a) => {
-      return stringifyPrimitives(formToFile(a))
+    onRead: (text: string) => fileToForm(shape.parse(fromBitcoinConf(text))),
+    onWrite: (form) => {
+      const conf = formToFile(form)
+      for (const name of Object.keys(coreScalarShape)) {
+        const negated = `no${name}`
+        if (conf[negated] !== '1') continue
+        // A later includeconf assignment can override a negation.
+        if (conf[name] === false) delete conf[name]
+        else delete conf[negated]
+      }
+      return toBitcoinConf(stringifyPrimitives(conf))
     },
   },
 )
