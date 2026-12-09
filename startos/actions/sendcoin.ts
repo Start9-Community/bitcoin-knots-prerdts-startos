@@ -1,7 +1,6 @@
 import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import {
-  assertNonemptyWalletSendFee,
   ensureWalletLoaded,
   getSelectedWallet,
   rootDir,
@@ -75,14 +74,6 @@ export const sendCoin = sdk.Action.withInput(
   // execution function
   async ({ effects, input }) => {
     const { address, amount, fee } = input
-
-    assertNonemptyWalletSendFee(fee)
-    // SDK 3.1 text patterns accept empty strings, including required fields.
-    if (amount === '') {
-      throw new Error(
-        i18n('Must be an amount greater than 0, with up to 8 decimal places.'),
-      )
-    }
 
     const mountpoint = '/scripts'
 

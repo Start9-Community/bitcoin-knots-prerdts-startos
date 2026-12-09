@@ -1,7 +1,6 @@
 import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import {
-  assertNonemptyWalletSendFee,
   ensureWalletLoaded,
   getSelectedWallet,
   rootDir,
@@ -61,8 +60,6 @@ export const sendAllCoin = sdk.Action.withInput(
   // execution function
   async ({ effects, input }) => {
     const { address, fee } = input
-
-    assertNonemptyWalletSendFee(fee)
 
     const mountpoint = '/scripts'
 
