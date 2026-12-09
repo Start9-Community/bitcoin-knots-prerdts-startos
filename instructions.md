@@ -42,6 +42,8 @@ Four configuration actions cover the full set of editable `bitcoin.conf` values,
 
 Turning on txindex, the coinstats index, or block filters after the chain is already synced starts a rebuild from the first block. The **Index Sync** health check on the Dashboard tracks it, and anything relying on that index — transaction lookups, filter-based wallet scans — stays incomplete until it finishes, even though the node itself reports fully synced.
 
+Switching to an older Bitcoin Core release is refused if that release cannot preserve a setting, such as a Block Notify command containing `=` or `;`. Change the setting named in the error or switch to a newer release.
+
 ### Preserving a peer .onion address after an update
 
 The update reattaches existing peer addresses to the current peer interface through Tor, keeping their hostname and public port. Keep Tor up to date; reattachment waits until it supports this operation. Unused addresses from a different host can be explicitly selected through the interface's Tor table.

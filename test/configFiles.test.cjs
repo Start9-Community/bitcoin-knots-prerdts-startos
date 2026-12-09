@@ -19,11 +19,58 @@ require.extensions['.ts'] = (module, filename) => {
   )
 }
 
-const { bitcoinConfFile } = require('../startos/fileModels/bitcoin.conf.ts')
+const {
+  bitcoinConfFile,
+  decodeLegacyBitcoinConf,
+  firstLegacyIncompatibleKey,
+} = require('../startos/fileModels/bitcoin.conf.ts')
 const {
   i2pdConfFile,
   readI2pControlPassword,
 } = require('../startos/fileModels/i2pd.conf.ts')
+
+test('legacy migration decodes a quoted value without regrouping peers', () => {
+  const old = [
+    'connect=192.0.2.1:8333',
+    'noconnect=1',
+    'blocknotify="echo result=ok"',
+    'connect=192.0.2.2:8333',
+    '',
+  ].join('\n')
+  const migrated = decodeLegacyBitcoinConf(old)
+  const form = bitcoinConfFile.validate(bitcoinConfFile.readData(migrated))
+  assert.equal(form.blocknotify, 'echo result=ok')
+  assert.equal(form.connectpeer.selection, 'connect')
+  assert.deepEqual(form.connectpeer.value.peers, ['192.0.2.2:8333'])
+})
+
+test('legacy migration leaves an already verbatim command intact', () => {
+  const text = 'blocknotify=echo status; echo done\n'
+  assert.equal(decodeLegacyBitcoinConf(text), text)
+})
+
+test('older Core can keep simple values but not verbatim-only commands', () => {
+  assert.equal(
+    firstLegacyIncompatibleKey('noconnect=1\nblocknotify=echo status\n'),
+    undefined,
+  )
+  for (const command of [
+    'echo result=ok',
+    'echo status; echo done',
+    '[ true ]',
+  ]) {
+    assert.equal(
+      firstLegacyIncompatibleKey(`blocknotify=${command}\n`),
+      'blocknotify',
+    )
+  }
+})
+
+test('Permit Ephemeral rejects values the writer cannot store', () => {
+  for (const value of ['0#comment', 'anchor\n']) {
+    assert.throws(() => bitcoinConfFile.validate({ permitephemeral: value }))
+  }
+})
 
 for (const setting of ['connect=', 'connect=0', 'noconnect=1', 'noconnect=']) {
   test(`${setting} disables automatic peers across unrelated writes`, async (t) => {

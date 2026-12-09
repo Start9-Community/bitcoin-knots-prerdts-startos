@@ -233,8 +233,9 @@ export const defaultDbcache = () =>
 export const defaultDbbatchsize = () =>
   Math.min(Math.max(Math.floor(totalmem() / 256), 16_777_216), 33_554_432)
 
+const confValueRegex = /^[^#\r\n]*$/
 const confValuePattern = {
-  regex: '^[^#\\r\\n]*$',
+  regex: confValueRegex.source,
   description: i18n('Must be a single line and cannot contain #'),
 }
 
@@ -362,6 +363,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
     ),
     required: false,
     default: null,
+    patterns: [confValuePattern],
   }),
   minrelaytxfee: Value.number({
     name: i18n('Min Transaction Relay Fee'),
@@ -1343,24 +1345,40 @@ function formToFile(
   }
 }
 
-// Mirrors bitcoind's parser, which keeps quotes and backslashes as written.
+// Knots preserves vertical tabs and form feeds in config tokens.
+const trimConfigWhitespace = (text: string) =>
+  text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
+
+const configSection = (line: string) =>
+  line.startsWith('[') && line.endsWith(']') ? line.slice(1, -1) : undefined
+
+function configAssignment(line: string) {
+  const eq = line.indexOf('=')
+  if (eq === -1) return
+  return {
+    key: trimConfigWhitespace(line.slice(0, eq)),
+    value: trimConfigWhitespace(line.slice(eq + 1)),
+  }
+}
+
+const configLine = (line: string) => trimConfigWhitespace(line.split('#', 1)[0])
+
+// Knots keeps quotes and backslashes as written.
 function fromBitcoinConf(text: string) {
-  // Core preserves vertical tabs and form feeds in config tokens.
-  const trim = (s: string) => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
-  const conf: Record<string, unknown> = {}
-  const sections: Record<string, Record<string, unknown>> = {}
+  const conf: Record<string, unknown> = Object.create(null)
+  const sections: Record<string, Record<string, unknown>> = Object.create(null)
   const settings = new Map<string, (string | true)[]>()
   let entries = conf
   for (const line of text.split('\n')) {
-    const entry = trim(line.split('#')[0])
-    if (entry.startsWith('[') && entry.endsWith(']')) {
-      entries = sections[entry.slice(1, -1)] ??= {}
+    const entry = configLine(line)
+    const section = configSection(entry)
+    if (section !== undefined) {
+      entries = sections[section] ??= Object.create(null)
       continue
     }
-    const eq = entry.indexOf('=')
-    if (eq === -1) continue
-    const key = trim(entry.slice(0, eq))
-    const value = trim(entry.slice(eq + 1))
+    const assignment = configAssignment(entry)
+    if (!assignment) continue
+    const { key, value } = assignment
     const name = key.startsWith('no') ? key.slice(2) : key
     if (
       entries === conf &&
@@ -1394,18 +1412,15 @@ function fromBitcoinConf(text: string) {
   return conf
 }
 
-export function toBitcoinConf(
-  conf: Record<string, unknown>,
-  section?: string,
-): string {
+function toBitcoinConf(conf: Record<string, unknown>, section?: string): string {
   const isSection = (v: unknown): v is Record<string, unknown> =>
     !!v && typeof v === 'object' && !Array.isArray(v)
   let text = ''
   for (const [key, value] of Object.entries(conf))
     if (value !== undefined && !isSection(value))
       for (const v of [value].flat().map(String))
-        // bitcoind reads a value only to the end of its line or its first #, so one holding either cannot be written.
-        if (!/[#\r\n]/.test(v)) text += `${key}=${v}\n`
+        // Knots stops reading a value at a line break or #.
+        if (confValueRegex.test(v)) text += `${key}=${v}\n`
   if (section && text) text = `[${section}]\n${text}`
   for (const [key, value] of Object.entries(conf))
     if (isSection(value)) {
@@ -1415,11 +1430,60 @@ export function toBitcoinConf(
   return text
 }
 
+const bitcoinConfPath = { base: sdk.volumes.main, subpath: '/bitcoin.conf' }
+const legacyIni = FileHelper.ini(bitcoinConfPath, z.looseObject({}), {
+  bracketedArray: false,
+})
+const legacyValueLine = (value: string) => `value=${value}\n`
+const parseLegacyValue = (value: string) =>
+  legacyIni.validate(legacyIni.readData(legacyValueLine(value))).value
+
+/** Recovers values encoded by the old writer without regrouping directives. */
+export function decodeLegacyBitcoinConf(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const entry = trimConfigWhitespace(line)
+      if (
+        entry.startsWith('#') ||
+        entry.startsWith(';') ||
+        configSection(entry) !== undefined
+      )
+        return line
+      const assignment = configAssignment(entry)
+      if (!assignment) return line
+      const { key, value } = assignment
+      const decoded = parseLegacyValue(value)
+      if (
+        typeof decoded !== 'string' ||
+        decoded === value ||
+        !confValueRegex.test(decoded) ||
+        legacyIni.writeData({ value: decoded }) !== legacyValueLine(value)
+      )
+        return line
+      return `${key}=${decoded}`
+    })
+    .join('\n')
+}
+
+/** The first assignment that a legacy INI read and write cannot preserve. */
+export function firstLegacyIncompatibleKey(text: string): string | undefined {
+  for (const line of text.split('\n')) {
+    const entry = configLine(line)
+    if (configSection(entry) !== undefined) continue
+    const assignment = configAssignment(entry)
+    if (!assignment) continue
+    const { key, value } = assignment
+    if (
+      legacyIni.writeData({ value: parseLegacyValue(value) }) !==
+      legacyValueLine(value)
+    )
+      return key
+  }
+}
+
 export const bitcoinConfFile = FileHelper.string(
-  {
-    base: sdk.volumes.main,
-    subpath: '/bitcoin.conf',
-  },
+  bitcoinConfPath,
   fullConfigSpec.partialValidator,
   {
     onRead: (text: string) => fileToForm(shape.parse(fromBitcoinConf(text))),

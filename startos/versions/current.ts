@@ -1,28 +1,20 @@
-import {
-  FileHelper,
-  IMPOSSIBLE,
-  T,
-  VersionInfo,
-  z,
-} from '@start9labs/start-sdk'
+import { FileHelper, IMPOSSIBLE, T, VersionInfo } from '@start9labs/start-sdk'
 import { rm } from 'fs/promises'
 import { clearOnionTarget } from 'tor-startos/startos/utils/target'
-import { bitcoinConfFile, toBitcoinConf } from '../fileModels/bitcoin.conf'
+import {
+  bitcoinConfFile,
+  decodeLegacyBitcoinConf,
+  firstLegacyIncompatibleKey,
+} from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import { peerHostId, peerPortInternal } from '../utils'
 
-const rewriteConf = async ({ effects }: { effects: T.Effects }) => {
-  // Earlier releases wrote bitcoin.conf with FileHelper.ini's quoting and escapes.
-  const conf = await FileHelper.ini(bitcoinConfFile.path, z.looseObject({}), {
-    bracketedArray: false,
-  })
-    .read()
-    .once()
-  if (conf)
-    await FileHelper.string(bitcoinConfFile.path).write(
-      effects,
-      toBitcoinConf(conf),
-    )
+const bitcoinConfText = FileHelper.string(bitcoinConfFile.path)
+
+const rewriteConf = async ({ effects }: Migration) => {
+  await bitcoinConfText.update(effects, (text) =>
+    text === null ? null : decodeLegacyBitcoinConf(text),
+  )
 }
 
 /**
@@ -104,11 +96,20 @@ const fromCore31 = {
   },
 }
 
-const afterIniRewrite = (migration: typeof fromCore) => ({
-  ...migration,
+const legacyCoreBridge = (migration: typeof fromCore) => ({
   up: async (options: Migration) => {
     await rewriteConf(options)
     await migration.up(options)
+  },
+  down: async (options: Migration) => {
+    const text = await bitcoinConfText.read().once()
+    const key = text === null ? undefined : firstLegacyIncompatibleKey(text)
+    if (key !== undefined) {
+      throw new Error(
+        `This older Bitcoin Core release cannot preserve the ${key} setting. Change that setting or choose a newer Bitcoin Core release.`,
+      )
+    }
+    await migration.down(options)
   },
 })
 
@@ -132,13 +133,13 @@ export const current = VersionInfo.of({
     other: {
       // Core ↔ #knotsprerdts, keyed by Core major series. Each line wrote bitcoin.conf with FileHelper.ini until the bound below.
       ['^28.4:38']: fromCore,
-      ['^28 && <28.4:38']: afterIniRewrite(fromCore),
+      ['^28 && <28.4:38']: legacyCoreBridge(fromCore),
       ['^29.4:25']: fromCore,
-      ['^29 && <29.4:25']: afterIniRewrite(fromCore),
+      ['^29 && <29.4:25']: legacyCoreBridge(fromCore),
       ['^30.3:25']: fromCore30,
-      ['^30 && <30.3:25']: afterIniRewrite(fromCore30),
+      ['^30 && <30.3:25']: legacyCoreBridge(fromCore30),
       ['^31.1:27']: fromCore31,
-      ['^31 && <31.1:27']: afterIniRewrite(fromCore31),
+      ['^31 && <31.1:27']: legacyCoreBridge(fromCore31),
       // Refused: Core 32 data on Knots 29.3 is a cross-major downgrade; the failed update rolls back to Core.
       ['^32']: {
         up: async () => {
