@@ -171,11 +171,6 @@ export const walletSendFee = sdk.Value.dynamicText(async () => ({
   ],
 }))
 
-export function assertNonemptyWalletSendFee(fee: string): void {
-  // SDK 3.1 text patterns accept empty strings, including required fields.
-  if (fee === '') throw new Error(walletSendFeeError())
-}
-
 /** Display label for a wallet name — bitcoind's default wallet is '' (empty). */
 export function walletLabel(name: string): string {
   return name === '' ? i18n('(default wallet)') : name
