@@ -1412,7 +1412,10 @@ function fromBitcoinConf(text: string) {
   return conf
 }
 
-function toBitcoinConf(conf: Record<string, unknown>, section?: string): string {
+function toBitcoinConf(
+  conf: Record<string, unknown>,
+  section?: string,
+): string {
   const isSection = (v: unknown): v is Record<string, unknown> =>
     !!v && typeof v === 'object' && !Array.isArray(v)
   let text = ''
