@@ -1,9 +1,27 @@
+import { storeJson } from './fileModels/store.json'
 import { sdk } from './sdk'
 
 export const { createBackup, restoreInit } = sdk.setupBackups(async () =>
   sdk.Backups.ofVolumes('main')
     .setOptions({
-      exclude: ['/blocks/', '/chainstate/', '/indexes/', '/.cookie'],
+      exclude: [
+        '/blocks/',
+        '/chainstate/',
+        '/chainstate.old/',
+        '/indexes/',
+        '/chainstate_snapshot/',
+        '/tmp/',
+        '/debug.log',
+        '/mempool.dat',
+        '/.cookie',
+      ],
+    })
+    .setPostRestore(async (effects) => {
+      // Restore carries neither chainstate nor its sync status.
+      await storeJson.merge(effects, {
+        snapshotInUse: false,
+        fullySynced: false,
+      })
     })
     .addVolume('i2pd', {
       options: {
