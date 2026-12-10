@@ -28,6 +28,8 @@ const {
   i2pdConfFile,
   readI2pControlPassword,
 } = require('../startos/fileModels/i2pd.conf.ts')
+const { i18n } = require('../startos/i18n/index.ts')
+const { walletRpcState, walletVisibility } = require('../startos/utils.ts')
 
 test('legacy migration decodes a quoted value without regrouping peers', () => {
   const old = [
@@ -386,8 +388,6 @@ for (const [before, after] of [
   })
 }
 
-const { walletRpcState, walletUnavailable } = require('../startos/utils.ts')
-
 test('listwallets maps to wallet RPC availability', () => {
   assert.equal(walletRpcState({ exitCode: 0, stderr: '' }), true)
   assert.equal(
@@ -406,15 +406,13 @@ test('listwallets maps to wallet RPC availability', () => {
   )
 })
 
-test('Wallet actions follow the running node over the main file', () => {
-  // disablewallet only in an includeconf file: the main file leaves it unset.
-  const { raw } = bitcoinConfFile.validate(
-    bitcoinConfFile.readData('includeconf=wallet.conf\n'),
-  )
-  assert.equal(raw.disablewallet, undefined)
-  assert.equal(walletUnavailable(raw.disablewallet, null), false)
-  assert.equal(walletUnavailable(raw.disablewallet, false), true)
-  // An included disablewallet=0 overrides the main file's.
-  assert.equal(walletUnavailable(true, true), false)
-  assert.equal(walletUnavailable(true, null), true)
+test('Wallet actions require confirmed availability from the running node', () => {
+  assert.deepEqual(walletVisibility(null), {
+    disabled: i18n('Wallet RPC availability is not confirmed'),
+  })
+  assert.deepEqual(walletVisibility(undefined), walletVisibility(null))
+  assert.deepEqual(walletVisibility(false), {
+    disabled: i18n('Wallet is disabled'),
+  })
+  assert.equal(walletVisibility(true), 'enabled')
 })

@@ -196,25 +196,22 @@ export function walletRpcState(res: {
   return /^error code: -32601$/m.test(String(res.stderr)) ? false : null
 }
 
-/** Whether the Wallet-group actions are unavailable. An included disablewallet is seen only once the node is probed. */
-export function walletUnavailable(
-  disablewallet: boolean | undefined,
-  walletRpcAvailable: boolean | null | undefined,
-): boolean {
-  return walletRpcAvailable == null ? !!disablewallet : !walletRpcAvailable
+/** Wallet actions require a positive observation from the running node. */
+export function walletVisibility(available: boolean | null | undefined) {
+  if (available === true) return 'enabled' as const
+  return {
+    disabled:
+      available === false
+        ? i18n('Wallet is disabled')
+        : i18n('Wallet RPC availability is not confirmed'),
+  }
 }
 
-/** Visibility of a Wallet-group action, given the main file's disablewallet. */
-export async function walletActionVisibility(
-  effects: T.Effects,
-  disablewallet: boolean | undefined,
-) {
+export async function walletActionVisibility(effects: T.Effects) {
   const available = await storeJson
     .read((s) => s.walletRpcAvailable)
     .const(effects)
-  return walletUnavailable(disablewallet, available)
-    ? { disabled: i18n('Wallet is disabled') }
-    : ('enabled' as const)
+  return walletVisibility(available)
 }
 
 /** True if `name` is safe to embed in a filesystem path under the datadir.

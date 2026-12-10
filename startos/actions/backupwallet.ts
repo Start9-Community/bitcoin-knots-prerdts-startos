@@ -17,7 +17,6 @@ export const backupwallet = sdk.Action.withoutInput(
 
   // metadata
   async ({ effects }) => {
-    const conf = (await bitcoinConfFile.read().const(effects))!
     const wallet = await getSelectedWallet(effects)
 
     return {
@@ -35,10 +34,7 @@ export const backupwallet = sdk.Action.withoutInput(
       ),
       allowedStatuses: 'only-running',
       group: i18n('Wallet'),
-      visibility: await walletActionVisibility(
-        effects,
-        conf?.raw?.disablewallet,
-      ),
+      visibility: await walletActionVisibility(effects),
     }
   },
 

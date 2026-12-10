@@ -254,6 +254,7 @@ export default {
     // Common
     1800: 'Configuración',
     1801: 'La billetera está desactivada.',
+    1802: 'No se ha confirmado la disponibilidad de la RPC de la billetera.',
 
     // Knots peers additions
     1232: 'Disable I2P',
@@ -691,6 +692,7 @@ export default {
     // Common
     1800: 'Konfiguration',
     1801: 'Wallet ist deaktiviert',
+    1802: 'Die Verfügbarkeit der Wallet-RPC ist nicht bestätigt.',
 
     // Knots peers additions
     1232: 'Disable I2P',
@@ -1128,6 +1130,7 @@ export default {
     // Common
     1800: 'Konfiguracja',
     1801: 'Portfel jest wyłączony',
+    1802: 'Dostępność RPC portfela nie została potwierdzona.',
 
     // Knots peers additions
     1232: 'Disable I2P',
@@ -1565,6 +1568,7 @@ export default {
     // Common
     1800: 'Configuration',
     1801: 'Le portefeuille est désactivé.',
+    1802: 'La disponibilité du RPC du portefeuille n’est pas confirmée.',
 
     // Knots peers additions
     1232: 'Disable I2P',

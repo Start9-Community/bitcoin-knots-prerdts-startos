@@ -338,6 +338,7 @@ const dict = {
   // Common
   Configuration: 1800,
   'Wallet is disabled': 1801,
+  'Wallet RPC availability is not confirmed': 1802,
 
   // actions/wallet - getbalance.ts
   'Get Balance': 1900,

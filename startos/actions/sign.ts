@@ -40,18 +40,13 @@ export const signMessage = sdk.Action.withInput(
 
   // metadata
   async ({ effects }) => {
-    const conf = (await bitcoinConfFile.read().const(effects))!
-
     return {
       name: i18n('Sign Message'),
       description: i18n('Sign a message with one of your Bitcoin addresses.'),
       warning: null,
       allowedStatuses: 'only-running',
       group: i18n('Wallet'),
-      visibility: await walletActionVisibility(
-        effects,
-        conf?.raw?.disablewallet,
-      ),
+      visibility: await walletActionVisibility(effects),
     }
   },
 

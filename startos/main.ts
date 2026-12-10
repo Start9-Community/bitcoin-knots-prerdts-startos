@@ -134,9 +134,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
   if (!store) {
     throw new Error('No store')
   }
-  // Wallet RPC availability is re-probed every start; includeconf can change it.
   let walletRpcAvailable: boolean | null = null
-  await storeJson.merge(effects, { walletRpcAvailable })
+  if (store.walletRpcAvailable !== null) {
+    await storeJson.merge(effects, { walletRpcAvailable })
+  }
   // get bitcoin.conf and watch for changes
   const bitcoinConf = await bitcoinConfFile.read().const(effects)
   if (!bitcoinConf) {
@@ -207,6 +208,31 @@ export const main = sdk.setupMain(async ({ effects }) => {
     await rm(path, { force: true, recursive: true })
   }
 
+  const execRpc = (signal: AbortSignal, ...cmd: string[]) =>
+    bitcoindSub.exec(
+      [
+        ...bitcoinCliArgs({ prune: !!bitcoinConf.prune }),
+        '-rpcconnect=127.0.0.1',
+        ...cmd,
+      ],
+      { abort: signal },
+    )
+
+  const refreshWalletRpc = async (signal: AbortSignal) => {
+    try {
+      const res = await execRpc(signal, 'listwallets')
+      if (signal.aborted) return
+      const available = walletRpcState(res)
+      if (available == null || available === walletRpcAvailable) return
+      await storeJson.merge(effects, { walletRpcAvailable: available })
+      walletRpcAvailable = available
+    } catch (error) {
+      if (!signal.aborted) {
+        console.error('Could not update wallet RPC state', error)
+      }
+    }
+  }
+
   /**
    * One read-only bitcoin-cli call for the health checks below, parsed. Every
    * outcome is a value: a node not answering yet reads as `starting` (carrying
@@ -220,14 +246,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     ...cmd: string[]
   ): Promise<{ value: T } | { health: healthFns.HealthCheckResult }> => {
     try {
-      const res = await bitcoindSub.exec(
-        [
-          ...bitcoinCliArgs({ prune: !!bitcoinConf.prune }),
-          '-rpcconnect=127.0.0.1',
-          ...cmd,
-        ],
-        { abort: signal },
-      )
+      const res = await execRpc(signal, ...cmd)
       if (
         res.exitCode !== 0 ||
         typeof res.stdout !== 'string' ||
@@ -444,28 +463,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
           failure: 5_000,
         }),
         fn: async (signal) => {
-          // Keyed by bitcoind's own name for each index; only the enabled
-          // ones are listed, so an empty object means none are.
-          const res = await probe<
-            Record<string, { synced: boolean; best_block_height: number }>
-          >(signal, 'getindexinfo')
+          const [res] = await Promise.all([
+            probe<
+              Record<string, { synced: boolean; best_block_height: number }>
+            >(signal, 'getindexinfo'),
+            refreshWalletRpc(signal),
+          ])
           if ('health' in res) return res.health
-
-          const walletsRes = await bitcoindSub
-            .exec(
-              [
-                ...bitcoinCliArgs({ prune: !!bitcoinConf.prune }),
-                '-rpcconnect=127.0.0.1',
-                'listwallets',
-              ],
-              { abort: signal },
-            )
-            .catch(() => null)
-          const wallets = walletsRes && walletRpcState(walletsRes)
-          if (wallets != null && wallets !== walletRpcAvailable) {
-            walletRpcAvailable = wallets
-            await storeJson.merge(effects, { walletRpcAvailable })
-          }
 
           const entries = Object.entries(res.value)
 

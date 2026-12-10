@@ -16,18 +16,13 @@ export const getbalance = sdk.Action.withoutInput(
 
   // metadata
   async ({ effects }) => {
-    const conf = (await bitcoinConfFile.read().const(effects))!
-
     return {
       name: i18n('Get Balance'),
       description: i18n('Get the balance of your Bitcoin wallet.'),
       warning: null,
       allowedStatuses: 'only-running',
       group: i18n('Wallet'),
-      visibility: await walletActionVisibility(
-        effects,
-        conf?.raw?.disablewallet,
-      ),
+      visibility: await walletActionVisibility(effects),
     }
   },
 
