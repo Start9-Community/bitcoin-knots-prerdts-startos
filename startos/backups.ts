@@ -3,7 +3,14 @@ import { sdk } from './sdk'
 export const { createBackup, restoreInit } = sdk.setupBackups(async () =>
   sdk.Backups.ofVolumes('main')
     .setOptions({
-      exclude: ['/blocks/', '/chainstate/', '/indexes/', '/.cookie'],
+      exclude: [
+        '/blocks/',
+        '/chainstate/',
+        '/chainstate.old/',
+        '/chainstate_snapshot/',
+        '/indexes/',
+        '/.cookie',
+      ],
     })
     .addVolume('i2pd', {
       options: {
