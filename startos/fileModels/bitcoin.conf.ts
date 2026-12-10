@@ -54,6 +54,10 @@ const coreConfigInteger = (value: string) =>
 const iniNumber = iniNumeric(Number)
 const iniInteger = iniNumeric(coreConfigInteger)
 
+// Knots reads a double negation as one unit of the fixed-point scale.
+const iniFixedPoint = (decimals: number, options: { negated?: number } = {}) =>
+  iniNumeric(Number, { ...options, doubleNegated: 1 / 10 ** decimals })
+
 const coreConfigBoolean = (value: string) =>
   value === '' || !!coreConfigInteger(value)
 
@@ -116,8 +120,7 @@ const coreScalarShape = {
   limitdescendantcount: iniInteger,
   limitdescendantsize: iniInteger,
   maxscriptsize: iniInteger,
-  // Knots interprets a double negation as one hundredth of a vbyte.
-  datacarriercost: iniNumeric(Number, { negated: 0, doubleNegated: 0.01 }),
+  datacarriercost: iniFixedPoint(2, { negated: 0 }),
   dustrelayfee: iniNumber,
   maxtxlegacysigops: iniInteger,
   minrelaycoinblocks: iniInteger,
@@ -128,7 +131,7 @@ const coreScalarShape = {
   blockmaxsize: iniInteger,
   blockmaxweight: iniInteger,
   blockreconstructionextratxn: iniInteger,
-  blockreconstructionextratxnsize: iniInteger,
+  blockreconstructionextratxnsize: iniFixedPoint(4),
   softwareexpiry: iniNumeric(coreConfigInteger, { negated: 0 }),
   blockreservedweight: iniInteger,
   maxuploadtarget: z.union([z.string().regex(/^\d+[kKmMgGtT]$/), iniNumber]),

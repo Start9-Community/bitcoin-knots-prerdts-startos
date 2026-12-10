@@ -232,6 +232,27 @@ for (const [settings, key, value, lines] of [
   })
 }
 
+test('round-trips the fixed-point reconstruction size', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bitcoin-conf-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'bitcoin.conf')
+  const conf = bitcoinConfFile.withPath(path)
+  const key = 'blockreconstructionextratxnsize'
+
+  for (const [settings, value] of [
+    [`${key}=1.5\n${key}=10\n`, 1.5],
+    [`no${key}=0\n`, 0.0001],
+  ]) {
+    await writeFile(path, settings)
+    assert.equal((await conf.read().once()).blockreconstruction[key], value)
+    await conf.merge({}, { dbcache: 512 })
+    const text = await readFile(path, 'utf8')
+    assert.deepEqual(text.match(new RegExp(`^(?:no)?${key}=.*$`, 'gm')), [
+      `${key}=${value}`,
+    ])
+  }
+})
+
 test('RPC thread bounds apply to submitted settings', async () => {
   const { validator } = await fullConfigSpec
     .filter({ rpcthreads: true })
