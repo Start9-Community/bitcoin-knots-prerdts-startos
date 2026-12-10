@@ -1,4 +1,4 @@
-import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
+import { bitcoinConfFile, rpcProxied } from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import { storeJson } from '../fileModels/store.json'
 import {
@@ -66,7 +66,7 @@ export const removewallet = sdk.Action.withoutInput(
       async (subc) => {
         await subc.exec([
           'bitcoin-cli',
-          ...rpcArgs({ prune: !!conf.prune }),
+          ...rpcArgs({ prune: rpcProxied(conf) }),
           'unloadwallet',
           wallet,
         ])

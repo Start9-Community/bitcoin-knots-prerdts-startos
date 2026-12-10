@@ -1,4 +1,4 @@
-import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
+import { bitcoinConfFile, rpcProxied } from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import { bitcoinCliArgs, bitcoinMounts } from '../utils'
 import { i18n } from '../i18n'
@@ -68,7 +68,7 @@ export const prioritiseTransaction = sdk.Action.withInput(
       'prioritisetransaction',
       async (subc) => {
         return await subc.execFail([
-          ...bitcoinCliArgs({ prune: !!conf.prune }),
+          ...bitcoinCliArgs({ prune: rpcProxied(conf) }),
           'prioritisetransaction',
           `${txid}`,
           `${prioritydelta}`,

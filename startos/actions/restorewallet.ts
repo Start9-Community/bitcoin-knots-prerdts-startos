@@ -1,4 +1,4 @@
-import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
+import { bitcoinConfFile, rpcProxied } from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import {
   getSelectedWallet,
@@ -57,7 +57,7 @@ export const restorewallet = sdk.Action.withoutInput(
         return await subc.execFail(
           [
             'bitcoin-cli',
-            ...rpcArgs({ prune: !!conf.prune }),
+            ...rpcArgs({ prune: rpcProxied(conf) }),
             'restorewallet',
             wallet,
             backupFile,

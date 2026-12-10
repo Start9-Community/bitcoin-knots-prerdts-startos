@@ -1,4 +1,4 @@
-import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
+import { bitcoinConfFile, rpcProxied } from '../fileModels/bitcoin.conf'
 import { sdk } from '../sdk'
 import {
   ensureWalletLoaded,
@@ -76,11 +76,11 @@ export const sendAllCoin = sdk.Action.withInput(
         .mountAssets({ subpath: null, mountpoint }),
       'sendallcoin',
       async (subc) => {
-        await ensureWalletLoaded(subc, { prune: !!conf.prune, wallet })
+        await ensureWalletLoaded(subc, { prune: rpcProxied(conf), wallet })
 
         const result = await subc.execFail([
           'bitcoin-cli',
-          ...rpcArgs({ prune: !!conf.prune, wallet }),
+          ...rpcArgs({ prune: rpcProxied(conf), wallet }),
           '-named',
           'sendall',
           `recipients=["${address}"]`,

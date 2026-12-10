@@ -1,5 +1,5 @@
 import { T } from '@start9labs/start-sdk'
-import { bitcoinConfFile } from '../fileModels/bitcoin.conf'
+import { bitcoinConfFile, rpcProxied } from '../fileModels/bitcoin.conf'
 import { storeJson } from '../fileModels/store.json'
 import { sdk } from '../sdk'
 import {
@@ -72,7 +72,7 @@ const inputSpec = InputSpec.of({
 
     let wallets: string[] = []
     try {
-      wallets = await listAllWallets(effects, { prune: !!conf.prune })
+      wallets = await listAllWallets(effects, { prune: rpcProxied(conf) })
     } catch {}
 
     // Always offer the current selection and the historical default so the
@@ -139,7 +139,7 @@ export const selectWallet = sdk.Action.withInput(
       async (subc) => {
         await subc.exec([
           'bitcoin-cli',
-          ...rpcArgs({ prune: !!conf.prune }),
+          ...rpcArgs({ prune: rpcProxied(conf) }),
           'loadwallet',
           wallet,
         ])

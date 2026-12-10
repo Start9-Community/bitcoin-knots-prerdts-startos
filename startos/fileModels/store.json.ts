@@ -10,6 +10,11 @@ export const shape = z.looseObject({
    *  historical hardcoded wallet name so existing installs are unchanged. */
   selectedWallet: z.string().catch('coin'),
   reattachPeerOnions: z.boolean().catch(false),
+  /** bitcoind's reported `prune`, keyed by the main file's `prune` it ran with. */
+  observedPrune: z
+    .object({ conf: z.number(), node: z.number() })
+    .nullable()
+    .catch(null),
   /** Whether the running node answers wallet RPCs. Null until probed this start. */
   walletRpcAvailable: z.boolean().nullable().catch(null),
 })

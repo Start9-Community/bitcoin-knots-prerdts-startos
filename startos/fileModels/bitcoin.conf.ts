@@ -1238,8 +1238,7 @@ function formToFile(
     externalip: raw?.externalip?.filter((a) => !!a) as string[] | undefined,
 
     // RPC (prune-derived)
-    rpcbind: prune ? rpcbindPruned : rpcbind,
-    rpcallowip: prune ? rpcallowipPruned : rpcallowip,
+    ...rpcBinding(rpcProxied({ raw })),
 
     // Mempool - 1:1 pass-through
     persistmempool: persistmempool ?? undefined,
@@ -1484,6 +1483,16 @@ export function firstLegacyIncompatibleKey(text: string): string | undefined {
       return key
   }
 }
+
+/** The RPC bind for a pruned or archival node; main is its only writer. */
+export const rpcBinding = (pruned: boolean) =>
+  pruned
+    ? ({ rpcbind: rpcbindPruned, rpcallowip: rpcallowipPruned } as const)
+    : ({ rpcbind, rpcallowip } as const)
+
+/** Whether bitcoind leaves the RPC port to the proxy. */
+export const rpcProxied = (conf: { raw?: { rpcbind?: string } } | null) =>
+  conf?.raw?.rpcbind === rpcbindPruned
 
 export const bitcoinConfFile = FileHelper.string(
   bitcoinConfPath,
