@@ -184,6 +184,20 @@ for (const [settings, key, value, lines] of [
   ['rpcthreads=2\nrpcthreads=16\n', 'rpcthreads', 2, ['rpcthreads=2']],
   ['rpcthreads=8.5\nrpcthreads=16\n', 'rpcthreads', 8, ['rpcthreads=8']],
   [
+    'nodatacarriercost=0\ndatacarriercost=4\n',
+    'datacarriercost',
+    0.01,
+    ['datacarriercost=0.01'],
+  ],
+  [
+    'datacarriercost=0.25\ndatacarriercost=4\n',
+    'datacarriercost',
+    0.25,
+    ['datacarriercost=0.25'],
+  ],
+  ['nodatacarriercost=1\n', 'datacarriercost', 0, ['nodatacarriercost=1']],
+  ['nosoftwareexpiry=1\n', 'softwareexpiry', 0, ['nosoftwareexpiry=1']],
+  [
     'minrelaytxfee=0.00000001\nminrelaytxfee=0.00001\n',
     'minrelaytxfee',
     0.00000001,
@@ -207,8 +221,9 @@ for (const [settings, key, value, lines] of [
     const conf = bitcoinConfFile.withPath(path)
     await writeFile(path, settings)
 
-    assert.equal((await conf.read().once())[key], value)
-    await conf.merge({}, { dbcache: 512 })
+    const prefill = await conf.read().once()
+    assert.equal(prefill[key], value)
+    await conf.merge({}, { [key]: prefill[key], dbcache: 512 })
 
     const text = await readFile(path, 'utf8')
     const pattern = new RegExp(`^(?:no)?${key}=.*$`, 'gm')
@@ -223,6 +238,21 @@ test('RPC thread bounds apply to submitted settings', async () => {
     .build({ effects: {}, prefill: null })
   assert.equal(validator.safeParse({ rpcthreads: 1 }).success, false)
   assert.equal(validator.safeParse({ rpcthreads: 4 }).success, true)
+})
+
+test('required numeric fields still validate submissions', async () => {
+  const { validator } = await fullConfigSpec
+    .filter({ datacarriercost: true, softwareexpiry: true })
+    .build({ effects: {}, prefill: null })
+  assert.equal(validator.safeParse({ datacarriercost: 0 }).success, false)
+  assert.equal(
+    validator.safeParse({ datacarriercost: 0.01, softwareexpiry: 0 }).success,
+    false,
+  )
+  assert.equal(
+    validator.safeParse({ datacarriercost: 0, softwareexpiry: 0 }).success,
+    true,
+  )
 })
 
 test('editing a negated number replaces the negation', async (t) => {

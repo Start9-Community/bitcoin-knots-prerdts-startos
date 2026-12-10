@@ -29,15 +29,21 @@ const iniStringArray = z
   .optional()
   .catch(undefined)
 
-const iniNumeric = (parse: (value: string) => number) =>
+const iniNumeric = (
+  parse: (value: string) => number,
+  {
+    negated,
+    doubleNegated = 1,
+  }: { negated?: number; doubleNegated?: number } = {},
+) =>
   z
     .union([
       z.string().transform(parse),
-      // Knots reads a double negation as 1. A negation reads as unset.
-      z.literal(true).transform(Number),
+      // By default a negation reads as unset and a double negation as 1.
+      z.boolean().transform((value) => (value ? doubleNegated : negated)),
       z.number(),
     ])
-    .pipe(z.number())
+    .pipe(z.number().optional())
     .optional()
     .catch(undefined)
 
@@ -110,7 +116,8 @@ const coreScalarShape = {
   limitdescendantcount: iniInteger,
   limitdescendantsize: iniInteger,
   maxscriptsize: iniInteger,
-  datacarriercost: iniNumber,
+  // Knots interprets a double negation as one hundredth of a vbyte.
+  datacarriercost: iniNumeric(Number, { negated: 0, doubleNegated: 0.01 }),
   dustrelayfee: iniNumber,
   maxtxlegacysigops: iniInteger,
   minrelaycoinblocks: iniInteger,
@@ -122,7 +129,7 @@ const coreScalarShape = {
   blockmaxweight: iniInteger,
   blockreconstructionextratxn: iniInteger,
   blockreconstructionextratxnsize: iniInteger,
-  softwareexpiry: iniInteger,
+  softwareexpiry: iniNumeric(coreConfigInteger, { negated: 0 }),
   blockreservedweight: iniInteger,
   maxuploadtarget: z.union([z.string().regex(/^\d+[kKmMgGtT]$/), iniNumber]),
   maxconnections: iniInteger.transform((v) =>
@@ -223,7 +230,7 @@ function stringifyPrimitives(a: unknown): any {
 const { InputSpec, Value, Variants, List } = sdk
 
 // Form bounds restrict edits, not values already in bitcoin.conf.
-const configNumber = (spec: Parameters<typeof Value.number<false>>[0]) =>
+const configNumber = (spec: Parameters<typeof Value.number>[0]) =>
   Value.dynamicNumber(() => spec)
 
 export const diskUsage = utils.once(() => diskusage.check('/'))
@@ -480,7 +487,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
     units: i18n('Bytes'),
     footnote: `${i18n('Default')}: 1650 Bytes`,
   }),
-  datacarriercost: Value.number({
+  datacarriercost: configNumber({
     name: i18n('Datacarrier Cost'),
     description: i18n(
       'Treat extra data in transactions as at least N vbytes per actual byte',
@@ -540,7 +547,7 @@ export const fullConfigSpec = sdk.InputSpec.of({
   }),
 
   // === OTHER ===
-  softwareexpiry: Value.number({
+  softwareexpiry: configNumber({
     name: i18n('Software Expiry'),
     description: i18n(
       'Stop working after this POSIX timestamp (set to 0 to disable)',
@@ -1273,7 +1280,7 @@ function formToFile(
     limitdescendantsize: limitdescendantsize ?? undefined,
     permitbarepubkey: permitbarepubkey ?? undefined,
     maxscriptsize: maxscriptsize ?? undefined,
-    datacarriercost,
+    datacarriercost: datacarriercost ?? undefined,
     acceptnonstddatacarrier: acceptnonstddatacarrier ?? undefined,
     dustrelayfee: dustrelayfee ?? undefined,
     acceptunknownwitness: acceptunknownwitness ?? undefined,
@@ -1286,7 +1293,7 @@ function formToFile(
     discardfee: wallet?.discardfee ?? undefined,
 
     // Other
-    softwareexpiry,
+    softwareexpiry: softwareexpiry ?? undefined,
     // Pruning requires an explicit txindex=0, not an overridable negation.
     ...(prune
       ? { txindex: false, notxindex: undefined }
