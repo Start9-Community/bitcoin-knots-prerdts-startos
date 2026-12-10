@@ -6,6 +6,7 @@ import {
   rootDir,
   rpcArgs,
   walletLabel,
+  walletActionVisibility,
 } from '../utils'
 import { i18n } from '../i18n'
 
@@ -15,17 +16,13 @@ export const getbalance = sdk.Action.withoutInput(
 
   // metadata
   async ({ effects }) => {
-    const conf = (await bitcoinConfFile.read().const(effects))!
-
     return {
       name: i18n('Get Balance'),
       description: i18n('Get the balance of your Bitcoin wallet.'),
       warning: null,
       allowedStatuses: 'only-running',
       group: i18n('Wallet'),
-      visibility: !conf?.raw?.disablewallet
-        ? 'enabled'
-        : { disabled: i18n('Wallet is disabled') },
+      visibility: await walletActionVisibility(effects),
     }
   },
 

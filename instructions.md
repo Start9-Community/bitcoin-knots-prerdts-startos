@@ -55,7 +55,7 @@ The update reattaches existing peer addresses to the current peer interface thro
 
 ### Wallet (on-node wallets)
 
-When wallets are not disabled, the node ships with a basic wallet toolkit you can drive from actions:
+Once the running node confirms that its wallet is available, these actions are enabled:
 
 - **Select Wallet** — choose which wallet the other Wallet actions operate on. It defaults to `coin`, and the dropdown also lists wallets created by dependent services such as BTCPay Server/NBXplorer (including bitcoind's unnamed default wallet).
 - **Get Address**, **Get Balance**, **Send Coins**, **Send All Coins**, **Sign Message**.

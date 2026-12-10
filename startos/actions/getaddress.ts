@@ -5,6 +5,7 @@ import {
   getSelectedWallet,
   rootDir,
   rpcArgs,
+  walletActionVisibility,
 } from '../utils'
 import { i18n } from '../i18n'
 
@@ -14,17 +15,13 @@ export const getaddress = sdk.Action.withoutInput(
 
   // metadata
   async ({ effects }) => {
-    const conf = (await bitcoinConfFile.read().const(effects))!
-
     return {
       name: i18n('Get Address'),
       description: i18n('Get a new segwit address.'),
       warning: null,
       allowedStatuses: 'only-running',
       group: i18n('Wallet'),
-      visibility: !conf?.raw?.disablewallet
-        ? 'enabled'
-        : { disabled: i18n('Wallet is disabled') },
+      visibility: await walletActionVisibility(effects),
     }
   },
 

@@ -8,6 +8,7 @@ import {
   getSelectedWallet,
   rpcArgs,
   walletLabel,
+  walletActionVisibility,
 } from '../utils'
 import { i18n } from '../i18n'
 
@@ -99,7 +100,6 @@ export const selectWallet = sdk.Action.withInput(
 
   // metadata
   async ({ effects }) => {
-    const conf = (await bitcoinConfFile.read().const(effects))!
     const selected = await getSelectedWallet(effects)
 
     return {
@@ -111,9 +111,7 @@ export const selectWallet = sdk.Action.withInput(
       warning: null,
       allowedStatuses: 'only-running',
       group: i18n('Wallet'),
-      visibility: !conf?.raw?.disablewallet
-        ? 'enabled'
-        : { disabled: i18n('Wallet is disabled') },
+      visibility: await walletActionVisibility(effects),
     }
   },
 

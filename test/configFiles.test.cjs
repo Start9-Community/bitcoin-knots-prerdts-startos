@@ -28,6 +28,8 @@ const {
   i2pdConfFile,
   readI2pControlPassword,
 } = require('../startos/fileModels/i2pd.conf.ts')
+const { i18n } = require('../startos/i18n/index.ts')
+const { walletRpcState, walletVisibility } = require('../startos/utils.ts')
 
 test('legacy migration decodes a quoted value without regrouping peers', () => {
   const old = [
@@ -385,3 +387,32 @@ for (const [before, after] of [
     assert.deepEqual(text.match(/^permitephemeral=.*$/gm) ?? [], after)
   })
 }
+
+test('listwallets maps to wallet RPC availability', () => {
+  assert.equal(walletRpcState({ exitCode: 0, stderr: '' }), true)
+  assert.equal(
+    walletRpcState({
+      exitCode: 89,
+      stderr: 'error code: -32601\nerror message:\nMethod not found\n',
+    }),
+    false,
+  )
+  assert.equal(
+    walletRpcState({
+      exitCode: 28,
+      stderr: 'error code: -28\nerror message:\nLoading block index…\n',
+    }),
+    null,
+  )
+})
+
+test('Wallet actions require confirmed availability from the running node', () => {
+  assert.deepEqual(walletVisibility(null), {
+    disabled: i18n('Wallet RPC availability is not confirmed'),
+  })
+  assert.deepEqual(walletVisibility(undefined), walletVisibility(null))
+  assert.deepEqual(walletVisibility(false), {
+    disabled: i18n('Wallet is disabled'),
+  })
+  assert.equal(walletVisibility(true), 'enabled')
+})
