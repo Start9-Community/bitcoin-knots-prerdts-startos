@@ -132,7 +132,7 @@ The exceptions are literals, repaired at the next init: `log=stdout` and `loglev
 
 ### store.json
 
-StartOS-side state, none of it upstream configuration. `reindexBlockchain` and `reindexChainstate` are one-shot flags: the next start converts each into a bitcoind argument and clears it. `fullySynced` gates the Sync Complete notification, and `snapshotInUse` records that a UTXO snapshot is loaded. `selectedWallet` records which wallet the Wallet-group actions operate on. `reattachPeerOnions` keeps the legacy peer-address migration pending until a compatible Tor and an enabled peer binding are available.
+StartOS-side state, none of it upstream configuration. `reindexBlockchain` and `reindexChainstate` are one-shot flags: the next start converts each into a bitcoind argument and clears it. `fullySynced` gates the Sync Complete notification, and `snapshotInUse` records that a UTXO snapshot is loaded. `selectedWallet` records which wallet the Wallet-group actions operate on. `reattachPeerOnions` keeps the legacy peer-address migration pending until a compatible Tor and an enabled peer binding are available. `walletRpcAvailable` records whether the running node answers wallet RPCs: each start clears it, and the Index Sync check sets it from `listwallets` (method not found means the wallet is disabled).
 
 The store is shared across bitcoind flavors along with the rest of the volume, which is why every flavor declares all of these keys — including ones it never acts on.
 
@@ -231,7 +231,7 @@ A read-only snapshot for diagnosis: peer counts split inbound and outbound, bloc
 
 ### Wallet — Select Wallet, Get Balance, Get Address, Send Coins, Send All Coins, Sign Message, Backup wallet, Restore wallet, Remove wallet
 
-Knots' built-in wallet, surfaced as actions. All nine are grouped under **Wallet**, all are **only available while the service is running**, and **all nine disappear entirely when `disablewallet` is on** — so a node configured without a wallet shows none of them.
+Knots' built-in wallet, surfaced as actions. All nine are grouped under **Wallet**, all are **only available while the service is running**, and **all nine are disabled when the running node has its wallet disabled**, including by a `disablewallet` in an `includeconf` file. Until the node has been probed after a start, they follow the main file's `disablewallet`.
 
 - **Select Wallet** decides which wallet every other action in the group operates on, and its description names the current selection. The default is the historical hardcoded wallet name, so an existing install is unchanged.
 - **Get Balance** and **Get Address** read; Get Balance lists the trusted, untrusted-pending and immature balances as separate copyable fields, and Get Address returns a new segwit address each time, copyable and as a QR code.
@@ -318,7 +318,7 @@ The empty-network-database case is usually not an I2P fault. Reseeding resolves 
 8. **Shutdown is allowed five minutes** to flush the databases before SIGKILL.
 9. **The I2P router is emulated on riscv64**, which has no upstream i2pd image.
 10. **This flavor never enforces RDTS.** It follows the same chain as Bitcoin Core; the RDTS flavor is a separate package and a separate chain.
-11. **Every Wallet action disappears when `disablewallet` is on**, and all of them require the service to be running.
+11. **Every Wallet action is disabled when the running node has its wallet disabled**, and all of them require the service to be running.
 12. **The repo maintains one branch per flavor**, each published as the same `bitcoind` package. Release notes and pinned upstream versions differ between them.
 
 ---
@@ -368,15 +368,15 @@ actions:
   - runtime-info
   - autoconfig # hidden; driven by dependents
   - generate-rpc-dependent # hidden; driven by dependents
-  - select-wallet # Wallet group; only-running, hidden when disablewallet
-  - get-balance # Wallet group; only-running, hidden when disablewallet
-  - get-address # Wallet group; only-running, hidden when disablewallet
-  - send-coin # Wallet group; only-running, hidden when disablewallet
-  - send-all-coin # Wallet group; only-running, hidden when disablewallet
-  - sign-message # Wallet group; only-running, hidden when disablewallet
-  - backup-wallet # Wallet group; only-running, hidden when disablewallet
-  - restore-wallet # Wallet group; only-running, hidden when disablewallet
-  - remove-wallet # Wallet group; only-running, hidden when disablewallet
+  - select-wallet # Wallet group; only-running, disabled when the wallet is
+  - get-balance # Wallet group; only-running, disabled when the wallet is
+  - get-address # Wallet group; only-running, disabled when the wallet is
+  - send-coin # Wallet group; only-running, disabled when the wallet is
+  - send-all-coin # Wallet group; only-running, disabled when the wallet is
+  - sign-message # Wallet group; only-running, disabled when the wallet is
+  - backup-wallet # Wallet group; only-running, disabled when the wallet is
+  - restore-wallet # Wallet group; only-running, disabled when the wallet is
+  - remove-wallet # Wallet group; only-running, disabled when the wallet is
   - prioritise-transaction # only-running
 tasks:
   - { action: assumeutxo, severity: important }

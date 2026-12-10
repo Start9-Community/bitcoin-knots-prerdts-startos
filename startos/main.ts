@@ -21,6 +21,7 @@ import {
   rpcCookieName,
   rpcPruneName,
   rpcVolumeId,
+  walletRpcState,
 } from './utils'
 
 const i2pControlRpc = (
@@ -133,6 +134,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
   if (!store) {
     throw new Error('No store')
   }
+  // Wallet RPC availability is re-probed every start; includeconf can change it.
+  let walletRpcAvailable: boolean | null = null
+  await storeJson.merge(effects, { walletRpcAvailable })
   // get bitcoin.conf and watch for changes
   const bitcoinConf = await bitcoinConfFile.read().const(effects)
   if (!bitcoinConf) {
@@ -446,6 +450,22 @@ export const main = sdk.setupMain(async ({ effects }) => {
             Record<string, { synced: boolean; best_block_height: number }>
           >(signal, 'getindexinfo')
           if ('health' in res) return res.health
+
+          const walletsRes = await bitcoindSub
+            .exec(
+              [
+                ...bitcoinCliArgs({ prune: !!bitcoinConf.prune }),
+                '-rpcconnect=127.0.0.1',
+                'listwallets',
+              ],
+              { abort: signal },
+            )
+            .catch(() => null)
+          const wallets = walletsRes && walletRpcState(walletsRes)
+          if (wallets != null && wallets !== walletRpcAvailable) {
+            walletRpcAvailable = wallets
+            await storeJson.merge(effects, { walletRpcAvailable })
+          }
 
           const entries = Object.entries(res.value)
 

@@ -385,3 +385,36 @@ for (const [before, after] of [
     assert.deepEqual(text.match(/^permitephemeral=.*$/gm) ?? [], after)
   })
 }
+
+const { walletRpcState, walletUnavailable } = require('../startos/utils.ts')
+
+test('listwallets maps to wallet RPC availability', () => {
+  assert.equal(walletRpcState({ exitCode: 0, stderr: '' }), true)
+  assert.equal(
+    walletRpcState({
+      exitCode: 89,
+      stderr: 'error code: -32601\nerror message:\nMethod not found\n',
+    }),
+    false,
+  )
+  assert.equal(
+    walletRpcState({
+      exitCode: 28,
+      stderr: 'error code: -28\nerror message:\nLoading block index…\n',
+    }),
+    null,
+  )
+})
+
+test('Wallet actions follow the running node over the main file', () => {
+  // disablewallet only in an includeconf file: the main file leaves it unset.
+  const { raw } = bitcoinConfFile.validate(
+    bitcoinConfFile.readData('includeconf=wallet.conf\n'),
+  )
+  assert.equal(raw.disablewallet, undefined)
+  assert.equal(walletUnavailable(raw.disablewallet, null), false)
+  assert.equal(walletUnavailable(raw.disablewallet, false), true)
+  // An included disablewallet=0 overrides the main file's.
+  assert.equal(walletUnavailable(true, true), false)
+  assert.equal(walletUnavailable(true, null), true)
+})

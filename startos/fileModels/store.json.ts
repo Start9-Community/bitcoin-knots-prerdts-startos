@@ -10,6 +10,8 @@ export const shape = z.looseObject({
    *  historical hardcoded wallet name so existing installs are unchanged. */
   selectedWallet: z.string().catch('coin'),
   reattachPeerOnions: z.boolean().catch(false),
+  /** Whether the running node answers wallet RPCs. Null until probed this start. */
+  walletRpcAvailable: z.boolean().nullable().catch(null),
 })
 
 export const storeJson = FileHelper.json(

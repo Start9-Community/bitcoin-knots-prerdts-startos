@@ -187,6 +187,36 @@ export async function getSelectedWallet(effects?: T.Effects): Promise<string> {
   return store?.selectedWallet ?? defaultWalletName
 }
 
+/** Whether a listwallets reply shows wallet RPCs on or off. Null for any other failure. */
+export function walletRpcState(res: {
+  exitCode: number | null
+  stderr: string | Buffer
+}): boolean | null {
+  if (res.exitCode === 0) return true
+  return /^error code: -32601$/m.test(String(res.stderr)) ? false : null
+}
+
+/** Whether the Wallet-group actions are unavailable. An included disablewallet is seen only once the node is probed. */
+export function walletUnavailable(
+  disablewallet: boolean | undefined,
+  walletRpcAvailable: boolean | null | undefined,
+): boolean {
+  return walletRpcAvailable == null ? !!disablewallet : !walletRpcAvailable
+}
+
+/** Visibility of a Wallet-group action, given the main file's disablewallet. */
+export async function walletActionVisibility(
+  effects: T.Effects,
+  disablewallet: boolean | undefined,
+) {
+  const available = await storeJson
+    .read((s) => s.walletRpcAvailable)
+    .const(effects)
+  return walletUnavailable(disablewallet, available)
+    ? { disabled: i18n('Wallet is disabled') }
+    : ('enabled' as const)
+}
+
 /** True if `name` is safe to embed in a filesystem path under the datadir.
  *  Notably rejects the default wallet '' (its wallet dir IS the datadir root)
  *  and anything containing path separators. */
